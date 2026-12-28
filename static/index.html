@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Harbourline Assistant</title>
-<link rel="icon" href="data:,">
+<title>Skipper</title>
+<link rel="icon" type="image/svg+xml" href="/static/skipper.svg">
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/vendor/adaptivecards-3.0.6.min.js" defer></script>
 <script src="/static/app.js" defer></script>
@@ -17,7 +17,6 @@
   <symbol id="i-theme" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10Z"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 4.5 20.5 12 4 19.5 6.5 12zM6.5 12H13"/></symbol>
-  <symbol id="i-bot" viewBox="0 0 24 24"><path d="M5.5 8.5h13v9h-13zM12 8.5v-3M9.5 12.2v1.6M14.5 12.2v1.6"/></symbol>
 </svg>
 
 <nav class="rail" aria-label="Main">
@@ -29,17 +28,17 @@
 
 <main class="chat">
   <header>
-    <span class="avatar"><svg><use href="#i-bot"/></svg></span>
+    <img class="logo" src="/static/skipper.svg#still" alt="">
     <div>
-      <h1>Harbourline Assistant</h1>
+      <h1>Skipper</h1>
       <p id="mode"></p>
     </div>
   </header>
   <div id="log" aria-live="polite" aria-label="Messages">
     <div id="welcome">
-      <span class="avatar large"><svg><use href="#i-bot"/></svg></span>
-      <h2>Ask about company policies</h2>
-      <p>I answer from company documents and show the source. If the answer isn't there, I can draft a ticket for you.</p>
+      <img class="avatar large" src="/static/skipper.svg" alt="">
+      <h2>Hi, I'm Skipper! What can I find for you?</h2>
+      <p>Ask me about leave, expenses, IT or anything else at work. I'll show you where I found each answer, and if I can't find it, I'll help you ask the right team.</p>
       <div id="examples">
         <button type="button">How much can I spend on a hotel in London?</button>
         <button type="button">I clicked a link in a phishing email</button>
@@ -54,7 +53,7 @@
   </div>
   <form id="ask">
     <label for="question" class="hidden">Message</label>
-    <input id="question" maxlength="500" placeholder="Type a message" autocomplete="off" required>
+    <input id="question" maxlength="500" placeholder="Ask Skipper anything about work" autocomplete="off" required>
     <button aria-label="Send" title="Send"><svg><use href="#i-send"/></svg></button>
   </form>
 </main>
@@ -67,7 +66,7 @@
     <button type="button" id="close" aria-label="Close panel" title="Close"><svg><use href="#i-close"/></svg></button>
   </div>
   <div id="documents">
-    <p class="note">The company documents the assistant answers from.</p>
+    <p class="note">The company documents Skipper answers from.</p>
   </div>
   <div id="tickets">
     <div class="switch" role="group" aria-label="Whose view">

@@ -25,7 +25,7 @@ assistant = Assistant(
     model=os.getenv("GROQ_MODEL", "").strip() or "openai/gpt-oss-120b",
 )
 tickets = TicketStore(Path(os.getenv("TICKETS_DB") or ROOT / "tickets.db"))
-app = FastAPI(title="Harbourline staff assistant")
+app = FastAPI(title="Skipper")
 
 
 class Turn(BaseModel):

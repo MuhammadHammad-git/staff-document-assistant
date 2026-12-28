@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" id="still">
+  <defs>
+    <linearGradient id="body" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#7ff0dc"/><stop offset=".55" stop-color="#3cc8cf"/><stop offset="1" stop-color="#4a8fe8"/></linearGradient>
+  </defs>
+  <style>
+    .slime { transform-origin: 48px 88px; animation: breathe 3s ease-in-out infinite; }
+    .eyes { transform-origin: 48px 58px; animation: blink 5s infinite; }
+    /* The page sets --look-x and --look-y, from -1 to 1, to point Skipper at the cursor. */
+    .lean, .face, .gaze { transition: transform .18s ease-out; }
+    .lean { transform-origin: 48px 88px; transform: skewX(calc(var(--look-x, 0) * -7deg)); }
+    .face { transform: translate(calc(var(--look-x, 0) * 5px), calc(var(--look-y, 0) * 4px)); }
+    .gaze { transform: translate(calc(var(--look-x, 0) * 1.6px), calc(var(--look-y, 0) * 2px)); }
+    .happy { display: none; }
+    .squished .happy { display: inline; }
+    .squished .eyes { display: none; }
+    @keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04, .95); } }
+    @keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+    /* skipper.svg#still is a plain icon with no movement. */
+    #still:target .slime, #still:target .eyes { animation: none; }
+    @media (prefers-reduced-motion: reduce) { .slime, .eyes { animation: none; } }
+  </style>
+  <ellipse cx="48" cy="88" rx="36" ry="4" fill="#1b3a6b" opacity=".18"/>
+  <g class="lean"><g class="slime">
+    <path fill="url(#body)" d="M50 9c5 0 5 6 6 11 3 11 31 18 32 48 1 14-8 20-18 20-6 0-7-3-11-3s-6 3-12 3-7-3-11-3-6 3-12 3C14 88 7 81 8 68c1-28 24-34 33-46 4-5 4-13 9-13z"/>
+    <path fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".7" d="M22 51c2-6 6-10 11-14"/>
+    <circle cx="18.5" cy="60" r="2.5" fill="#fff" opacity=".7"/>
+    <circle cx="73" cy="76" r="3" fill="#fff" opacity=".3"/>
+    <circle cx="66" cy="80" r="1.8" fill="#fff" opacity=".3"/>
+    <g class="face">
+    <g class="eyes"><ellipse cx="36" cy="58" rx="5" ry="6" fill="#17324f"/><ellipse cx="60" cy="58" rx="5" ry="6" fill="#17324f"/><g class="gaze"><circle cx="38" cy="55.5" r="2" fill="#fff"/><circle cx="62" cy="55.5" r="2" fill="#fff"/></g></g>
+    <path class="happy" fill="none" stroke="#17324f" stroke-width="3.5" stroke-linecap="round" d="M31 60c2-6 8-6 10 0M55 60c2-6 8-6 10 0"/>
+    <ellipse cx="27" cy="68" rx="4.5" ry="3" fill="#ff8fa3" opacity=".7"/>
+    <ellipse cx="69" cy="68" rx="4.5" ry="3" fill="#ff8fa3" opacity=".7"/>
+    <path fill="none" stroke="#17324f" stroke-width="3" stroke-linecap="round" d="M42 67c3 5 9 5 12 0"/>
+    </g>
+  </g></g>
+</svg>

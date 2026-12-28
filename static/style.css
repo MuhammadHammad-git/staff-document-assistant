@@ -45,9 +45,19 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 header { display: flex; align-items: center; gap: 12px; padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--surface); }
 h1 { font-size: 16px; line-height: 22px; font-weight: 600; }
 #mode { font-size: 12px; line-height: 16px; color: var(--text-3); }
-.avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--brand); color: #fff; }
-.avatar svg { width: 20px; height: 20px; }
-.avatar.large { width: 56px; height: 56px; } .avatar.large svg { width: 34px; height: 34px; }
+.avatar, .logo { flex: none; width: 36px; height: 36px; }
+.avatar.large { width: 112px; height: 112px; }
+/* Skipper wobbles while looking, bounces when it finds the answer, and jiggles when petted. */
+.avatar { transform-origin: 50% 92%; }
+.avatar svg { display: block; stroke: none; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 92%; }
+.thinking > .avatar { animation: wobble .9s ease-in-out infinite; }
+.found > .avatar { animation: bounce .7s ease-out; }
+.avatar.large:hover svg { animation: wobble .5s ease-in-out; }
+.avatar { position: relative; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+.drop { position: absolute; left: 50%; top: 80%; border-radius: 50%; background: linear-gradient(#7ff0dc, #3cc8cf); pointer-events: none; }
+@keyframes wobble { 0%, 100% { transform: scale(1); } 25% { transform: scale(1.12, .86) skewX(-5deg); } 60% { transform: scale(.92, 1.1) skewX(5deg); } }
+@keyframes bounce { 15% { transform: scale(1.2, .75); } 45% { transform: translateY(-10px) scale(.9, 1.12); } 70% { transform: scale(1.12, .86); } 85% { transform: scale(.97, 1.04); } }
+@media (prefers-reduced-motion: reduce) { .thinking > .avatar, .found > .avatar, .avatar.large:hover svg { animation: none; } }
 
 #log { flex: 1; overflow-y: auto; scrollbar-gutter: stable; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
 #log > * { width: 100%; max-width: 760px; margin-inline: auto; }
@@ -61,7 +71,7 @@ h1 { font-size: 16px; line-height: 22px; font-weight: 600; }
 .question { display: grid; justify-items: end; gap: 4px; }
 .question p { max-width: 80%; background: var(--mine); padding: 8px 16px; border-radius: 6px; overflow-wrap: anywhere; }
 .meta { font-size: 12px; line-height: 16px; color: var(--text-3); }
-.answer { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 4px 10px; }
+.answer { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 4px 10px; }
 .answer > .meta { grid-column: 2; }
 .answer > .avatar { grid-row: 2; }
 .reply { grid-column: 2; display: grid; gap: 8px; justify-items: start; }

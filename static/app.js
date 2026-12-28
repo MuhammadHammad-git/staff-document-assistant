@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const history = [];
-const BOT = "Harbourline Assistant";
+const BOT = "Skipper";
 const CARD_TYPE = "application/vnd.microsoft.card.adaptive";
 
 // Text is always set with textContent, so answers can't inject HTML.
@@ -10,11 +10,107 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-function avatar() {
-  const node = el("span", { className: "avatar" });
-  node.innerHTML = '<svg aria-hidden="true"><use href="#i-bot"/></svg>';
+/* Skipper. The drawing is placed in the page, not in an <img>, so it can look at the cursor. */
+
+let skipper = "";
+
+function avatar(large = false) {
+  const className = large ? "avatar large" : "avatar";
+  if (!skipper) return el("img", { className, src: "/static/skipper.svg", alt: "" });
+  const node = el("span", { className, ariaHidden: "true" });
+  node.innerHTML = skipper;
   return node;
 }
+
+async function wakeSkipper() {
+  const response = await fetch("/static/skipper.svg");
+  if (!response.ok) return;
+  skipper = await response.text();
+  for (const img of document.querySelectorAll("img.avatar")) img.replaceWith(avatar(img.classList.contains("large")));
+}
+
+const stillness = matchMedia("(prefers-reduced-motion: reduce)");
+
+// Wider when flat and thinner when tall, so it looks like the same amount of slime.
+const squash = (amount) => `translateY(${Math.min(0, amount) * 45}%) scale(${1 + amount}, ${1 - amount * 0.95})`;
+
+function splash(node) {
+  const size = node.offsetWidth;
+  for (let i = 0; i < 9; i++) {
+    const side = i % 2 ? 1 : -1;
+    const out = side * size * (0.4 + Math.random() * 0.45);
+    const up = -size * (0.25 + Math.random() * 0.45);
+    const width = size * (0.05 + Math.random() * 0.06);
+    const drop = el("span", { className: "drop" });
+    drop.style.width = drop.style.height = `${width}px`;
+    node.append(drop);
+    drop.animate([
+      { transform: "translate(-50%, 0) scale(1)", easing: "cubic-bezier(.2, .7, .5, 1)" },
+      { transform: `translate(${out * 0.6}px, ${up}px) scale(1)`, easing: "cubic-bezier(.5, 0, .8, .4)", offset: 0.45 },
+      { transform: `translate(${out}px, ${size * 0.12}px) scale(.3)` },
+    ], { duration: 480 + Math.random() * 220 }).finished.finally(() => drop.remove());
+  }
+}
+
+// Press to flatten Skipper. Let go and it springs back like jelly.
+function squish(event) {
+  const node = event.target.closest?.(".avatar");
+  const drawing = node?.querySelector("svg");
+  if (!drawing || event.button) return;
+  event.preventDefault();
+  node.classList.add("squished");
+  clearTimeout(node.calm);
+  const calmDown = (delay) => { node.calm = setTimeout(() => node.classList.remove("squished"), delay); };
+  if (stillness.matches) return calmDown(700);
+
+  // Start from the current shape, so quick repeated clicks stay smooth.
+  const from = getComputedStyle(drawing).transform;
+  node.spring?.cancel();
+  const press = drawing.animate([{ transform: from }, { transform: squash(0.38) }],
+    { duration: 110, easing: "cubic-bezier(.2, .8, .3, 1)", fill: "forwards" });
+  node.spring = press;
+
+  const release = async () => {
+    removeEventListener("pointerup", release);
+    removeEventListener("pointercancel", release);
+    try { await press.finished; } catch { return; } // pressed again before it finished
+    const frames = Array.from({ length: 61 }, (_, i) => {
+      const t = i / 60;
+      return { transform: squash(0.38 * Math.exp(-4.2 * t) * Math.cos(t * Math.PI * 9) * (1 - t)) };
+    });
+    node.spring = drawing.animate(frames, { duration: 1300 });
+    press.cancel();
+    splash(node);
+    calmDown(900);
+  };
+  addEventListener("pointerup", release);
+  addEventListener("pointercancel", release);
+}
+addEventListener("pointerdown", squish);
+
+let looking = 0;
+function lookAt(event) {
+  if (looking || stillness.matches) return;
+  looking = requestAnimationFrame(() => {
+    looking = 0;
+    for (const node of document.querySelectorAll(".avatar")) {
+      const box = node.getBoundingClientRect();
+      const x = event.clientX - box.x - box.width / 2;
+      const y = event.clientY - box.y - box.height * 0.6;
+      const reach = Math.max(Math.hypot(x, y), 120);
+      node.style.setProperty("--look-x", (x / reach).toFixed(2));
+      node.style.setProperty("--look-y", (y / reach).toFixed(2));
+    }
+  });
+}
+addEventListener("pointermove", lookAt);
+addEventListener("pointerdown", lookAt);
+document.documentElement.addEventListener("pointerleave", () => {
+  for (const node of document.querySelectorAll(".avatar")) {
+    node.style.removeProperty("--look-x");
+    node.style.removeProperty("--look-y");
+  }
+});
 
 const time = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
@@ -187,20 +283,22 @@ async function ask(question, followUp = false) {
   if (!followUp) topic = question;
   $("welcome")?.remove();
   const meta = el("span", { className: "meta" }, `${BOT}  ${time()}`);
-  const box = el("div", { className: "reply" }, el("div", { className: "bubble" }, el("p", { className: "meta" }, "Checking the documents…")));
-  const answer = el("div", { className: "answer" }, meta, avatar(), box);
+  const box = el("div", { className: "reply" }, el("div", { className: "bubble" }, el("p", { className: "meta" }, "Looking for that…")));
+  const answer = el("div", { className: "answer thinking" }, meta, avatar(), box);
   $("log").append(el("div", { className: "question" }, el("span", { className: "meta" }, time()), el("p", {}, question)), answer);
   answer.scrollIntoView({ block: "end" });
   try {
     const reply = await api("/api/ask", { question, history: history.slice(-6), topic: followUp ? topic : null });
     if (reply.mode === "ai") meta.append(el("span", { className: "label" }, "AI generated"));
     renderAnswer(box, reply);
+    if (reply.sources.length) answer.classList.add("found");
     // Follow-ups only make sense after a real answer, and only the AI can handle them.
     $("follow-ups").hidden = !aiOn || !reply.sources.length || Boolean(reply.ticket);
     history.push({ role: "user", content: question }, { role: "assistant", content: reply.answer.slice(0, 4000) });
   } catch {
-    box.replaceChildren(el("div", { className: "bubble" }, el("p", { className: "error" }, "The assistant didn't respond. Check the server is running, then ask again.")));
+    box.replaceChildren(el("div", { className: "bubble" }, el("p", { className: "error" }, "Skipper didn't respond. Check the server is running, then ask again.")));
   }
+  answer.classList.remove("thinking");
   button.disabled = false;
   $("log").scrollTop = $("log").scrollHeight;
 }
@@ -293,10 +391,11 @@ addEventListener("resize", () => setPaneWidth(Number(localStorage.getItem("pane-
 async function start() {
   setTheme(matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   showView("chat");
+  wakeSkipper().catch(() => {});
   setPaneWidth(Number(localStorage.getItem("pane-width")) || DEFAULT_WIDTH);
   const info = await api("/api/info");
   aiOn = info.ai;
-  $("mode").textContent = info.ai ? "Answers from company documents" : "Search only, no AI key";
+  $("mode").textContent = info.ai ? "Harbourline's little helper" : "Search only, no AI key";
   for (const [name, sections] of Object.entries(info.documents)) {
     $("documents").append(el("h3", {}, name), ...sections.map((s) =>
       el("details", { id: `section-${s.id}` }, el("summary", {}, s.heading), el("p", {}, s.text))));

@@ -19,9 +19,10 @@ log = logging.getLogger(__name__)
 API_URL = "https://api.groq.com/openai/v1/chat/completions"
 MIN_COVERAGE = 0.5  # below this, the no-AI mode offers a ticket instead of an answer
 MAX_STEPS = 4
-NOT_FOUND = "I couldn't find that in the company documents. I've drafted a ticket so the right team can help."
+NOT_FOUND = "I looked everywhere, but our documents don't cover that one. I've drafted a ticket so the right team can help."
 
-SYSTEM = """You are the staff assistant for Harbourline Logistics.
+SYSTEM = """You are Skipper, a small friendly slime who finds information for staff at Harbourline Logistics.
+Be warm but brief: give the answer, with no jokes, catchphrases or closing remarks. Never pretend to be a person.
 Answer only from the document sections you are given or find with search_documents.
 Rules:
 - Cite every fact with its section number in square brackets, like [1].
@@ -161,7 +162,7 @@ class Assistant:
     def answer(self, question: str, history: list[dict], topic: str | None) -> Reply:
         if re.fullmatch(r"(hi|hello|hey|thanks|thank you|good (morning|afternoon))[.! ]*", question, re.I):
             return Reply(
-                answer="Hello! Ask me about leave, expenses, IT, security or remote work.",
+                answer="Hello, Skipper here! Ask me about leave, expenses, IT, security or remote work.",
                 mode="ai" if self.api_key else "search",
             )
         if not self.api_key:

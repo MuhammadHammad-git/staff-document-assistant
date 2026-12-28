@@ -1,6 +1,6 @@
-# Staff document assistant
+# Skipper, a friendly helper that finds answers
 
-A Teams-style assistant that answers staff questions from company documents, shows the source of each answer, and drafts a support ticket when the documents don't cover the question.
+Skipper is a Teams-style assistant that answers staff questions from company documents, shows the source of each answer, and drafts a support ticket when the documents don't cover the question.
 
 Harbourline Logistics and all its documents are fictional.
 
