@@ -66,24 +66,60 @@ const hostConfig = new AdaptiveCards.HostConfig({
   fontSizes: { small: 12, default: 14, medium: 14, large: 16, extraLarge: 20 },
   fontWeights: { lighter: 400, default: 400, bolder: 600 },
   lineHeights: { small: 16, default: 20, medium: 20, large: 22, extraLarge: 28 },
-  containerStyles: { default: { backgroundColor: "transparent", foregroundColors } },
+  containerStyles: {
+    default: { backgroundColor: "transparent", foregroundColors },
+    accent: { backgroundColor: "var(--tint)", foregroundColors },
+  },
   inputs: {
     label: { inputSpacing: "small", requiredInputs: { suffix: " *", suffixColor: "attention" }, optionalInputs: {} },
     errorMessage: { color: "attention", size: "small", spacing: "small" },
   },
-  actions: { maxActions: 6, spacing: "default", buttonSpacing: 8, actionsOrientation: "horizontal", actionAlignment: "left" },
+  actions: { maxActions: 6, spacing: "default", buttonSpacing: 8, actionsOrientation: "horizontal", actionAlignment: "left", iconPlacement: "leftOfTitle", iconSize: 16 },
   factSet: { title: { weight: "bolder", wrap: true, maxWidth: 120 }, value: { wrap: true }, spacing: 16 },
 });
 
 // Ticket text comes from people, so show it as typed instead of as Markdown.
 AdaptiveCards.AdaptiveCard.onProcessMarkdown = (text, result) => { result.didProcess = false; };
 
+const iconFile = (name) => `/static/icons/${name.replace(/\W/g, "")}.svg`;
+
+// Teams draws the newer Icon element, but Microsoft's open-source renderer doesn't include it yet.
+class Icon extends AdaptiveCards.CardElement {
+  static nameProperty = new AdaptiveCards.StringProperty(AdaptiveCards.Versions.v1_0, "name");
+  static sizeProperty = new AdaptiveCards.StringProperty(AdaptiveCards.Versions.v1_0, "size", true, undefined, "Standard");
+  static colorProperty = new AdaptiveCards.StringProperty(AdaptiveCards.Versions.v1_0, "color", true, undefined, "Default");
+  getJsonTypeName() { return "Icon"; }
+  internalRender() {
+    const pixels = { xxSmall: 16, xSmall: 20, Small: 24, Standard: 28, Medium: 32, Large: 40 }[this.getValue(Icon.sizeProperty)] ?? 28;
+    const tone = { Accent: "--brand-text", Good: "--good", Attention: "--danger" }[this.getValue(Icon.colorProperty)] ?? "--text";
+    const node = el("div", { className: "card-icon" });
+    node.setAttribute("aria-hidden", "true");
+    node.style.cssText = `width:${pixels}px;height:${pixels}px;background:var(${tone});`
+      + `--icon:url("${iconFile(this.getValue(Icon.nameProperty) ?? "")}");`
+      + (this.horizontalAlignment === AdaptiveCards.HorizontalAlignment.Center ? "margin-inline:auto;" : "");
+    return node;
+  }
+}
+AdaptiveCards.GlobalRegistry.elements.register("Icon", Icon);
+
+// Adds the Teams-only options the renderer skips: rounded corners, borders and "icon:Name" buttons.
+function teamsContext() {
+  const context = new AdaptiveCards.SerializationContext();
+  context.onParseElement = (element, source) => {
+    if (source.roundedCorners || source.style === "RoundedCorners") element.customCssSelector = "card-rounded";
+  };
+  context.onParseAction = (action, source) => {
+    if (source.iconUrl?.startsWith("icon:")) action.iconUrl = iconFile(source.iconUrl.slice(5).split(",")[0]);
+  };
+  return context;
+}
+
 function renderCard(json) {
   const box = el("div", { className: "card" });
   const card = new AdaptiveCards.AdaptiveCard();
   card.hostConfig = hostConfig;
   card.onExecuteAction = (action) => runCardAction(box, action);
-  card.parse(json);
+  card.parse(json, teamsContext());
   box.append(card.render());
   return box;
 }

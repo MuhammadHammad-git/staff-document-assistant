@@ -4,7 +4,7 @@
   --canvas: #f5f5f5; --rail: #ebebeb; --surface: #fff; --hover: #f0f0f0;
   --text: #242424; --text-2: #424242; --text-3: #616161;
   --line: #e0e0e0; --control: #d1d1d1; --control-strong: #616161;
-  --brand: #5b5fc7; --brand-hover: #4f52b2; --brand-text: #5b5fc7; --mine: #e8ebfa; --cited: #e8ebfa;
+  --brand: #5b5fc7; --brand-hover: #4f52b2; --brand-text: #5b5fc7; --mine: #e8ebfa; --tint: #f3f4fd; --tint-line: #c5cbfa; --cited: #e8ebfa;
   --good: #0e700e; --danger: #b10e1c;
   --shadow: 0 0 2px rgb(0 0 0 / .12), 0 2px 4px rgb(0 0 0 / .14);
 }
@@ -13,7 +13,7 @@
   --canvas: #1f1f1f; --rail: #0a0a0a; --surface: #292929; --hover: #3d3d3d;
   --text: #fff; --text-2: #d6d6d6; --text-3: #adadad;
   --line: #3d3d3d; --control: #666; --control-strong: #adadad;
-  --brand: #4f52b2; --brand-hover: #5b5fc7; --brand-text: #aab1fa; --mine: #383966; --cited: #333357;
+  --brand: #4f52b2; --brand-hover: #5b5fc7; --brand-text: #aab1fa; --mine: #383966; --tint: #2f2f4a; --tint-line: #444791; --cited: #333357;
   --good: #9fd89f; --danger: #eeacb2;
   --shadow: 0 0 2px rgb(0 0 0 / .24), 0 2px 4px rgb(0 0 0 / .28);
 }
@@ -112,6 +112,13 @@ details.cited summary { font-weight: 600; }
 .card .ac-pushButton { background: var(--surface); border: 1px solid var(--control); border-radius: 4px; padding: 5px 12px; min-width: 96px; font-weight: 600; font-family: inherit; }
 .card .ac-pushButton:hover { background: var(--hover); }
 .card .ac-pushButton:disabled { opacity: .5; cursor: default; }
+.card .ac-pushButton img { filter: var(--icon-filter, none); }
+.card .ac-pushButton.style-positive { background: var(--brand); border-color: var(--brand); color: #fff; }
+.card .ac-pushButton.style-positive:hover { background: var(--brand-hover); }
+.card .ac-pushButton.style-positive img { filter: brightness(0) invert(1); }
+.card-icon { background: currentColor; mask: var(--icon) center / contain no-repeat; }
+.card .ac-image { border-radius: 6px; display: block; }
+.card .ac-container.card-rounded { border: 1px solid var(--tint-line); border-radius: 8px; padding: 12px 8px !important; }
 .card-message { font-size: 12px; line-height: 16px; padding: 0 16px 12px; }
 
 @media (max-width: 900px) {

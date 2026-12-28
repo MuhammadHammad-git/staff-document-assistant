@@ -1,10 +1,12 @@
 import json
+import re
 from pathlib import Path
 
 import httpx
 import pytest
 
 from app.assistant import NOT_FOUND, Assistant, TicketDraft
+from app.cards import ticket_form, ticket_sent
 from app.retrieval import SearchIndex, load_sections
 from app.tickets import TicketStore
 
@@ -113,6 +115,18 @@ def test_no_connection_falls_back_to_search():
     assert "22 days" in Assistant(INDEX, "k", "m", client).reply("Annual leave?", []).answer
 
 
+def test_every_image_and_icon_on_the_cards_exists():
+    static = Path(__file__).parent.parent / "static"
+    for team in ["HR", "IT", "Finance", "Security", "Facilities"]:
+        draft = TicketDraft(subject="Broken chair", details="Replace it", team=team, priority="High")
+        ticket = {"id": 1, **draft.model_dump(), "created_at": "2026-12-28T10:00:00Z"}
+        cards = json.dumps([ticket_form(draft), ticket_sent(ticket)])
+        for name in re.findall(r'"type": "Icon", "name": "(\w+)"', cards) + re.findall(r'"icon:(\w+)"', cards):
+            assert (static / f"icons/{name}.svg").exists(), name
+        for path in re.findall(r'"/static/(cards/\w+\.svg)"', cards):
+            assert (static / path).exists(), path
+
+
 def test_works_without_a_key():
     bot = Assistant(INDEX, "", "m")
     assert "14 characters" in bot.reply("I forgot my password", []).answer
@@ -148,5 +162,5 @@ def test_api(tmp_path, monkeypatch):
     assert client.get("/api/tickets").json() == []
     sent = act("sendTicket", reply["ticket"])
     assert sent["type"] == "application/vnd.microsoft.card.adaptive"
-    assert sent["value"]["body"][0]["text"] == "Ticket 1 sent to Facilities"
+    assert sent["value"]["speak"] == "Ticket 1 sent to Facilities: Where can I park my bike?"
     assert len(client.get("/api/tickets").json()) == 1

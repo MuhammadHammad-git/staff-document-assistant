@@ -31,7 +31,7 @@ To turn on AI answers, copy `.env.example` to `.env`, add a [Groq API key](https
 1. Documents are split into sections and ranked with BM25 keyword search.
 2. The model gets the best sections and two tools: `search_documents` and `draft_ticket`. It can search again if the first results don't help.
 3. The server removes citations to sections that were never retrieved.
-4. The server builds each ticket as [Adaptive Card](https://adaptivecards.io) JSON (schema 1.5). The page draws it with Microsoft's open-source renderer.
+4. The server builds each ticket as [Adaptive Card](https://adaptivecards.io) JSON (schema 1.5). The layouts follow samples from Microsoft's [card designer](https://adaptivecards.microsoft.com/designer). The page draws them with Microsoft's open-source renderer, plus a small extension in `static/app.js` for the newer `Icon` element, rounded corners and button icons.
 5. Card buttons use `Action.Execute`. The server replies in the same format a Teams bot uses, with either a new card or a message.
 6. Tickets are saved to a local SQLite file.
 
@@ -39,7 +39,7 @@ The interface follows Fluent 2 colours and type sizes, in light and dark.
 
 ### Moving it into Teams
 
-This is a web page, not a Teams app. The card JSON in `app/cards.py` is in the format Teams accepts, but it hasn't been tested there. A Teams version would also need a registered bot and sign-in.
+This is a web page, not a Teams app. The card JSON in `app/cards.py` is in the format Teams accepts, but it hasn't been tested there. A Teams version would also need a registered bot, sign-in, and PNG card images at a public web address (set `CARD_IMAGES_URL`, and change the `.svg` ending in `app/cards.py`).
 
 ## Test results
 
@@ -58,6 +58,10 @@ The questions and the synonym list were written together, so expect lower scores
 .venv\Scripts\python -m evals.run
 .venv\Scripts\python -m pytest
 ```
+
+## Credits
+
+Icons are from Microsoft's [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) (MIT). The card renderer is [Adaptive Cards](https://github.com/microsoft/AdaptiveCards) (MIT).
 
 ## Limits
 

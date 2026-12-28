@@ -95,7 +95,7 @@ TOOLS = [
 TEAM_WORDS = {
     "Security": "phishing stolen lost hacked suspicious breach",
     "IT": "laptop password vpn software computer wifi printer email app screen monitor",
-    "Finance": "expense claim receipt invoice refund payment mileage",
+    "Finance": "expense expenses claim receipt invoice refund payment mileage hotel flight travel spend",
     "HR": "leave holiday visa salary pay contract training benefits sick manager",
 }
 
