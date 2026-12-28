@@ -1,0 +1,97 @@
+"""Web server. Run: python -m uvicorn app.main:app --port 8000"""
+
+import os
+from pathlib import Path
+from typing import Literal
+
+from dotenv import load_dotenv
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, ValidationError
+
+from .assistant import Assistant, Reply, TicketDraft
+from .cards import CARD_TYPE, ERROR_TYPE, MESSAGE_TYPE, ticket_form, ticket_sent
+from .retrieval import SearchIndex, load_sections
+from .tickets import TicketStore
+
+ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / ".env")
+
+sections = load_sections(ROOT / "documents")
+assistant = Assistant(
+    SearchIndex(sections),
+    api_key=os.getenv("GROQ_API_KEY", "").strip(),
+    model=os.getenv("GROQ_MODEL", "").strip() or "openai/gpt-oss-120b",
+)
+tickets = TicketStore(Path(os.getenv("TICKETS_DB") or ROOT / "tickets.db"))
+app = FastAPI(title="Harbourline staff assistant")
+
+
+class Turn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=4000)
+
+
+class Question(BaseModel):
+    question: str = Field(min_length=1, max_length=500, pattern=r"\S")
+    history: list[Turn] = Field(default=[], max_length=6)
+
+
+class ReplyWithCard(Reply):
+    card: dict | None = None
+
+
+class CardAction(BaseModel):
+    verb: str
+    data: dict = {}
+
+
+class CardInvoke(BaseModel):
+    action: CardAction
+
+
+@app.post("/api/ask")
+def ask(body: Question) -> ReplyWithCard:
+    reply = assistant.reply(body.question.strip(), [t.model_dump() for t in body.history])
+    draft = reply.ticket or reply.optional_ticket
+    return ReplyWithCard(**reply.model_dump(), card=ticket_form(draft) if draft else None)
+
+
+@app.get("/api/info")
+def info() -> dict:
+    documents: dict[str, list[dict]] = {}
+    for s in sections:
+        documents.setdefault(s.document, []).append({"id": s.id, "heading": s.heading, "text": s.text})
+    return {"ai": bool(assistant.api_key), "documents": documents}
+
+
+@app.get("/api/tickets")
+def list_tickets() -> list[dict]:
+    return [{**t, "card": ticket_sent(t)} for t in tickets.recent()]
+
+
+@app.post("/api/card-action")
+def card_action(body: CardInvoke) -> dict:
+    """Uses the same request and response shape as a Teams adaptiveCard/action invoke."""
+    if body.action.verb == "discardTicket":
+        return {"statusCode": 200, "type": MESSAGE_TYPE, "value": "Ticket discarded. Nothing was sent."}
+    if body.action.verb == "sendTicket":
+        try:
+            draft = TicketDraft(**body.action.data)
+        except ValidationError:
+            return error("BadRequest", "Some details are missing or too long. Check them and try again.")
+        return {"statusCode": 200, "type": CARD_TYPE, "value": ticket_sent(tickets.create(draft))}
+    return error("BadRequest", "This action isn't supported.")
+
+
+def error(code: str, message: str) -> dict:
+    return {"statusCode": 400, "type": ERROR_TYPE, "value": {"code": code, "message": message}}
+
+
+@app.get("/")
+def home() -> FileResponse:
+    return FileResponse(ROOT / "static/index.html")
+
+
+app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")

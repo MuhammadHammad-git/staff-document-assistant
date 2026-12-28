@@ -1,0 +1,32 @@
+{
+ "answerable": [
+  ["How many holiday days do I get?", "Annual leave"],
+  ["Can I keep unused leave for next year?", "Carrying leave over"],
+  ["Do I need a doctor's note if I'm off sick?", "Sick leave"],
+  ["How long is paternity leave?", "Parental leave"],
+  ["When do I get my expenses back?", "Submitting a claim"],
+  ["What is the daily food limit on a work trip?", "Meals while travelling"],
+  ["How much can I spend on a hotel in London?", "Hotels and flights"],
+  ["Can I claim fuel for driving my own car?", "Mileage"],
+  ["I forgot my password", "Resetting your password"],
+  ["The VPN won't connect", "Connecting to the VPN"],
+  ["My laptop is broken, what happens now?", "Replacing a laptop"],
+  ["How do I get new software installed?", "Installing software"],
+  ["I clicked a link in a phishing email", "Reporting a suspicious email"],
+  ["Someone stole my work phone", "Lost or stolen devices"],
+  ["Can I send customer data to a partner company?", "Sharing customer data"],
+  ["How many days can I work from home?", "Working from home"],
+  ["Can I work from Spain for two weeks?", "Working from another country"],
+  ["Is there money for a desk at home?", "Home office allowance"],
+  ["What do I bring on my first day?", "Your first day"],
+  ["When is payday?", "Pay day"]
+ ],
+ "unanswerable": [
+  "Can I bring my dog to the office?",
+  "What is the company share price?",
+  "Do we get a gym membership?",
+  "Where can I park my bike?",
+  "Who won the football match?",
+  "How do I get a visa for my spouse?"
+ ]
+}

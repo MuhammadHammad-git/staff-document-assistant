@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbourline Assistant</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/vendor/adaptivecards-3.0.6.min.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body data-view="chat">
+<svg class="hidden" aria-hidden="true">
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 1-4 16L3.8 20.4 4.8 16.5A8.5 8.5 0 0 1 12 3.5ZM8.5 10.5h7M8.5 14h4.5"/></symbol>
+  <symbol id="i-documents" viewBox="0 0 24 24"><path d="M6.5 3.5h7l4.5 4.5v12.5h-11.5zM13.5 3.5V8H18M9.5 12.5h5M9.5 16h5"/></symbol>
+  <symbol id="i-tickets" viewBox="0 0 24 24"><path d="M3.5 6.5h17v3.2a2.3 2.3 0 0 0 0 4.6v3.2h-17v-3.2a2.3 2.3 0 0 0 0-4.6zM14 6.5v11" /></symbol>
+  <symbol id="i-theme" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10Z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 4.5 20.5 12 4 19.5 6.5 12zM6.5 12H13"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><path d="M5.5 8.5h13v9h-13zM12 8.5v-3M9.5 12.2v1.6M14.5 12.2v1.6"/></symbol>
+</svg>
+
+<nav class="rail" aria-label="Main">
+  <button type="button" data-view="chat"><svg><use href="#i-chat"/></svg>Chat</button>
+  <button type="button" data-view="documents"><svg><use href="#i-documents"/></svg>Documents</button>
+  <button type="button" data-view="tickets"><svg><use href="#i-tickets"/></svg>Tickets<span id="count" class="badge" hidden></span></button>
+  <button type="button" id="theme"><svg><use href="#i-theme"/></svg>Theme</button>
+</nav>
+
+<main class="chat">
+  <header>
+    <span class="avatar"><svg><use href="#i-bot"/></svg></span>
+    <div>
+      <h1>Harbourline Assistant</h1>
+      <p id="mode"></p>
+    </div>
+  </header>
+  <div id="log" aria-live="polite" aria-label="Messages">
+    <div id="welcome">
+      <span class="avatar large"><svg><use href="#i-bot"/></svg></span>
+      <h2>Ask about company policies</h2>
+      <p>I answer from company documents and show the source. If the answer isn't there, I can draft a ticket for you.</p>
+      <div id="examples">
+        <button type="button">How much can I spend on a hotel in London?</button>
+        <button type="button">I clicked a link in a phishing email</button>
+        <button type="button">Can I bring my dog to the office?</button>
+      </div>
+    </div>
+  </div>
+  <form id="ask">
+    <label for="question" class="hidden">Message</label>
+    <input id="question" maxlength="500" placeholder="Type a message" autocomplete="off" required>
+    <button aria-label="Send" title="Send"><svg><use href="#i-send"/></svg></button>
+  </form>
+</main>
+
+<aside aria-labelledby="pane-title">
+  <div class="pane-head">
+    <h2 id="pane-title">Documents</h2>
+    <button type="button" id="close" aria-label="Close panel" title="Close"><svg><use href="#i-close"/></svg></button>
+  </div>
+  <div id="documents"></div>
+  <div id="tickets"></div>
+</aside>
+</body>
+</html>

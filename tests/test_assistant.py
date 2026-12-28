@@ -1,0 +1,152 @@
+import json
+from pathlib import Path
+
+import httpx
+import pytest
+
+from app.assistant import NOT_FOUND, Assistant, TicketDraft
+from app.retrieval import SearchIndex, load_sections
+from app.tickets import TicketStore
+
+INDEX = SearchIndex(load_sections(Path(__file__).parent.parent / "documents"))
+
+
+def tool(name, **arguments):
+    call = {"id": "c1", "type": "function", "function": {"name": name, "arguments": json.dumps(arguments)}}
+    return {"role": "assistant", "content": None, "tool_calls": [call]}
+
+
+def text(content):
+    return {"role": "assistant", "content": content}
+
+
+def scripted(*messages):
+    """An assistant whose AI service returns these messages in order."""
+    requests, queue = [], list(messages)
+
+    def handler(request):
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, json={"choices": [{"message": queue.pop(0)}]})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    return Assistant(INDEX, "test-key", "test-model", client), requests
+
+
+def test_answer_keeps_real_citations_and_drops_invented_ones():
+    bot, _ = scripted(text("You get 22 days [1][99]."))
+    reply = bot.reply("How much annual leave do I get?", [])
+    assert reply.answer == "You get 22 days [1]."
+    assert reply.optional_ticket and not reply.ticket
+    assert [s.heading for s in reply.sources] == ["Annual leave"]
+
+
+def test_answer_without_evidence_is_replaced_by_a_ticket():
+    bot, _ = scripted(text("Yes, dogs are welcome on Fridays."))
+    reply = bot.reply("Can I bring my dog?", [])
+    assert reply.answer == NOT_FOUND
+    assert reply.ticket and not reply.sources
+
+
+def test_model_can_search_again():
+    bot, requests = scripted(tool("search_documents", query="hotel limit"), text("It is $180 [2]."))
+    reply = bot.reply("password", [])
+    result = requests[1]["messages"][-1]
+    assert result["role"] == "tool" and "$180" in result["content"]
+    assert [s.heading for s in reply.sources] == ["Hotels and flights"]
+
+
+def test_model_drafts_ticket_without_sending_it():
+    bot, _ = scripted(
+        tool("draft_ticket", subject="Broken chair", details="Needs a new chair", team="Facilities", priority="Low"),
+        text("Chairs are always replaced for free. **Subject:** Broken chair"),
+    )
+    reply = bot.reply("My chair is broken", [])
+    assert reply.ticket.team == "Facilities"
+    assert reply.answer == "I've drafted a ticket for Facilities. Check the details, then send it."
+
+
+def test_cited_answer_with_a_ticket_says_it_is_only_a_draft():
+    bot, _ = scripted(
+        tool("draft_ticket", subject="Broken laptop", details="Cracked screen", team="IT", priority="Normal"),
+        text("IT will lend you a laptop [1]."),
+    )
+    reply = bot.reply("My laptop breaks", [])
+    assert reply.sources
+    assert reply.answer.endswith("[1].\n\nI've drafted a ticket for IT. Check the details, then send it.")
+
+
+def test_no_answer_hides_unrelated_sources():
+    bot, _ = scripted(
+        tool("draft_ticket", subject="Dog policy", details="Are dogs allowed?", team="HR", priority="Low"),
+        text("NO_ANSWER [1][2]"),
+    )
+    reply = bot.reply("Can I bring my dog to the office?", [])
+    assert not reply.sources
+    assert reply.answer == "I've drafted a ticket for HR. Check the details, then send it."
+
+
+def test_invalid_tool_arguments_do_not_crash():
+    bot, requests = scripted(tool("draft_ticket", subject="x", team="Nobody"), text("Sorry."))
+    assert bot.reply("Help me", []).ticket
+    assert "Invalid arguments" in requests[1]["messages"][-1]["content"]
+
+
+def test_tool_loop_stops():
+    bot, requests = scripted(*[tool("search_documents", query="leave")] * 4)
+    assert bot.reply("Annual leave?", []).answer == NOT_FOUND
+    assert len(requests) == 4
+
+
+@pytest.mark.parametrize("status,words", [(401, "key was rejected"), (429, "limit"), (500, "problem")])
+def test_service_errors_fall_back_to_search(status, words):
+    client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(status)))
+    reply = Assistant(INDEX, "k", "m", client).reply("How much annual leave do I get?", [])
+    assert reply.mode == "search" and words in reply.notice
+    assert "22 days" in reply.answer
+
+
+def test_no_connection_falls_back_to_search():
+    def fail(request):
+        raise httpx.ConnectError("offline")
+
+    client = httpx.Client(transport=httpx.MockTransport(fail))
+    assert "22 days" in Assistant(INDEX, "k", "m", client).reply("Annual leave?", []).answer
+
+
+def test_works_without_a_key():
+    bot = Assistant(INDEX, "", "m")
+    assert "14 characters" in bot.reply("I forgot my password", []).answer
+    assert bot.reply("Can I bring my dog to the office?", []).ticket
+
+
+def test_tickets_are_saved(tmp_path):
+    store = TicketStore(tmp_path / "t.db")
+    store.create(TicketDraft(subject="Broken chair", details="Replace it", team="Facilities"))
+    assert TicketStore(tmp_path / "t.db").recent()[0]["subject"] == "Broken chair"
+
+
+def test_api(tmp_path, monkeypatch):
+    monkeypatch.setenv("TICKETS_DB", str(tmp_path / "api.db"))
+    monkeypatch.setenv("GROQ_API_KEY", "")
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app)
+    assert client.get("/").status_code == 200
+    assert client.post("/api/ask", json={"question": "  "}).status_code == 422
+    assert client.post("/api/ask", json={"question": "When is payday?"}).json()["sources"]
+    reply = client.post("/api/ask", json={"question": "Where can I park my bike?"}).json()
+    card = reply["card"]
+    assert card["type"] == "AdaptiveCard" and card["body"][2]["value"] == "Where can I park my bike?"
+
+    def act(verb, data):
+        return client.post("/api/card-action", json={"action": {"verb": verb, "data": data}}).json()
+
+    assert act("discardTicket", {})["type"].endswith("activity.message")
+    assert act("sendTicket", {"subject": ""})["statusCode"] == 400
+    assert client.get("/api/tickets").json() == []
+    sent = act("sendTicket", reply["ticket"])
+    assert sent["type"] == "application/vnd.microsoft.card.adaptive"
+    assert sent["value"]["body"][0]["text"] == "Ticket 1 sent to Facilities"
+    assert len(client.get("/api/tickets").json()) == 1
