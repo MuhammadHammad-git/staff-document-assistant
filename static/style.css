@@ -82,7 +82,7 @@ h1 { font-size: 16px; line-height: 22px; font-weight: 600; }
 .cite { border: 1px solid var(--control); background: none; color: var(--text-2); font-size: 11px; line-height: 14px; border-radius: 4px; padding: 0 4px; margin-left: 3px; }
 .sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .sources button { background: none; border: 1px solid var(--control); border-radius: 4px; padding: 3px 8px; font-size: 12px; line-height: 16px; text-align: left; }
-.sources button:hover, .cite:hover { background: var(--hover); }
+.sources button:hover, button.cite:hover { background: var(--hover); }
 .offer { background: none; border: 0; padding: 0; color: var(--brand-text); }
 .offer:hover { text-decoration: underline; }
 .error { color: var(--danger); }

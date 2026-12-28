@@ -1,12 +1,14 @@
 """Web server. Run: python -m uvicorn app.main:app --port 8000"""
 
+import json
 import os
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Literal
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
@@ -58,10 +60,19 @@ class StatusChange(BaseModel):
 
 
 @app.post("/api/ask")
-def ask(body: Question) -> ReplyWithCard:
-    reply = assistant.reply(body.question.strip(), [t.model_dump() for t in body.history], body.topic)
-    draft = reply.ticket or reply.optional_ticket
-    return ReplyWithCard(**reply.model_dump(), card=ticket_form(draft) if draft else None)
+def ask(body: Question) -> StreamingResponse:
+    """Sends one JSON object per line: {"text": answer so far} as it is written, then {"reply": ...}."""
+
+    def lines() -> Iterator[str]:
+        for part in assistant.stream(body.question.strip(), [t.model_dump() for t in body.history], body.topic):
+            if isinstance(part, str):
+                yield json.dumps({"text": part}) + "\n"
+                continue
+            draft = part.ticket or part.optional_ticket
+            reply = ReplyWithCard(**part.model_dump(), card=ticket_form(draft) if draft else None)
+            yield json.dumps({"reply": reply.model_dump()}) + "\n"
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/info")

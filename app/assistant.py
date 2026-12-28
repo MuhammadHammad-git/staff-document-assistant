@@ -7,6 +7,7 @@ Without one, or if the service fails, the best matching section is shown instead
 import json
 import logging
 import re
+from collections.abc import Generator, Iterator
 from typing import Literal
 
 import httpx
@@ -26,6 +27,7 @@ Be warm but brief: give the answer, with no jokes, catchphrases or closing remar
 Answer only from the document sections you are given or find with search_documents.
 Rules:
 - Cite every fact with its section number in square brackets, like [1].
+- Also start the answer with the number of the main section you use. Example: "[2] Parking is free [2]. Book a space by Friday [2]."
 - If the sections given don't answer the question, search again with different words.
 - If the documents still don't answer it, call draft_ticket. Never guess, and never cite a section that doesn't contain the answer.
 - If the person needs something fixed, replaced or arranged by a team, call draft_ticket as well as giving the cited answer.
@@ -128,18 +130,31 @@ class Citations:
             blocks.append(f"[{number}] {section.document} / {section.heading}\n{section.text}")
         return "\n\n".join(blocks) or "No matching sections."
 
-    def resolve(self, answer: str) -> tuple[str, list[Source]]:
-        """Removes citations to sections that were never retrieved, and lists the real ones."""
-        used: list[int] = []
+    def clean(self, answer: str) -> tuple[str, bool]:
+        """Removes citations to sections that were never retrieved, and the opening one.
+
+        Also says whether the text cites a real section anywhere, including at the start.
+        """
 
         def check(match: re.Match) -> str:
-            valid = [n for n in map(int, re.findall(r"\d+", match[0])) if 1 <= n <= len(self.sections)]
-            used.extend(n for n in valid if n not in used)
-            return "".join(f"[{n}]" for n in valid)
+            numbers = map(int, re.findall(r"\d+", match[0]))
+            return "".join(f"[{n}]" for n in numbers if 1 <= n <= len(self.sections))
 
         answer = re.sub(r"\[\d+(?:\s*,\s*\d+)*\]", check, answer.replace("【", "[").replace("】", "]"))
-        answer = answer.replace("**", "").replace("\u202f", " ")
-        return answer.strip(), [self.source(n) for n in used]
+        answer = answer.replace("**", "").replace("\u202f", " ").strip()
+        return re.sub(r"^(\[\d+\]\s*)+", "", answer), bool(re.search(r"\[\d+\]", answer))
+
+    def resolve(self, answer: str) -> tuple[str, list[Source]]:
+        """Returns the finished answer and the sections cited after its facts."""
+        answer, _ = self.clean(answer)
+        used = dict.fromkeys(int(n) for n in re.findall(r"\[(\d+)\]", answer))
+        return answer, [self.source(n) for n in used]
+
+    def preview(self, partial: str) -> str:
+        """The part of an unfinished answer that is safe to show: nothing until it names a real section."""
+        partial = re.sub(r"(\s*[\[【][^\]】]*|\*+)$", "", partial)  # a citation or bold mark may be half written
+        answer, cited = self.clean(partial)
+        return answer if cited and len(answer) >= len("NO_ANSWER") and "NO_ANSWER" not in answer else ""
 
     def source(self, number: int) -> Source:
         s = self.sections[number - 1]
@@ -152,14 +167,22 @@ class Assistant:
         self.client = client or httpx.Client(timeout=30)
 
     def reply(self, question: str, history: list[dict], topic: str | None = None) -> Reply:
-        """topic is the earlier question that a quick follow-up like "Explain it more simply" is about."""
-        reply = self.answer(question, history, topic)
+        """The finished reply, for callers that don't need to stream."""
+        *_, reply = self.stream(question, history, topic)
+        return reply
+
+    def stream(self, question: str, history: list[dict], topic: str | None = None) -> Iterator[str | Reply]:
+        """Yields the answer so far each time it grows, then the finished Reply.
+
+        topic is the earlier question that a quick follow-up like "Explain it more simply" is about.
+        """
+        reply = yield from self.answer(question, history, topic)
         # The model doesn't always notice that someone needs to act, so always offer a way to ask.
         if reply.sources and not reply.ticket:
             reply.optional_ticket = simple_ticket(topic or question)
-        return reply
+        yield reply
 
-    def answer(self, question: str, history: list[dict], topic: str | None) -> Reply:
+    def answer(self, question: str, history: list[dict], topic: str | None) -> Generator[str, None, Reply]:
         if re.fullmatch(r"(hi|hello|hey|thanks|thank you|good (morning|afternoon))[.! ]*", question, re.I):
             return Reply(
                 answer="Hello, Skipper here! Ask me about leave, expenses, IT, security or remote work.",
@@ -168,7 +191,7 @@ class Assistant:
         if not self.api_key:
             return self.search_reply(topic or question)
         try:
-            return self.ai_reply(question, history, topic)
+            return (yield from self.ai_reply(question, history, topic))
         except httpx.HTTPStatusError as error:
             status = error.response.status_code
             log.warning("AI service returned %s: %s", status, error.response.text[:300])
@@ -192,7 +215,7 @@ class Assistant:
         citations.add(results[:1])
         return Reply(answer=f"{results[0][0].text} [1]", sources=[citations.source(1)], mode="search")
 
-    def ai_reply(self, question: str, history: list[dict], topic: str | None) -> Reply:
+    def ai_reply(self, question: str, history: list[dict], topic: str | None) -> Generator[str, None, Reply]:
         citations = Citations()
         found = citations.add(self.index.search(topic or question))
         about = f"\nThis is a follow-up to: {topic}" if topic else ""
@@ -203,19 +226,19 @@ class Assistant:
         ]
         ticket = None
         for _ in range(MAX_STEPS):
-            message = self.complete(messages)
-            calls = message.get("tool_calls") or []
+            message = yield from self.complete(messages, citations)
+            calls = message["tool_calls"]
             if not calls:
                 break
             messages.append(
-                {"role": "assistant", "content": message.get("content") or "", "tool_calls": calls}
+                {"role": "assistant", "content": message["content"], "tool_calls": calls}
             )
             for call in calls:
                 result, draft = self.run_tool(call["function"], citations)
                 ticket = draft or ticket
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
 
-        answer, sources = citations.resolve("" if calls else message.get("content") or "")
+        answer, sources = citations.resolve("" if calls else message["content"])
         if "NO_ANSWER" in answer:  # sections cited here would be unrelated ones
             sources = []
         if ticket:
@@ -242,8 +265,12 @@ class Assistant:
         except (ValidationError, ValueError, KeyError, TypeError) as error:
             return f"Invalid arguments: {error}", None
 
-    def complete(self, messages: list[dict]) -> dict:
-        response = self.client.post(
+    def complete(self, messages: list[dict], citations: Citations) -> Generator[str, None, dict]:
+        """Streams one model message. Yields what can be shown so far and returns the whole message."""
+        content, shown = "", ""
+        calls: dict[int, dict] = {}
+        request = self.client.stream(
+            "POST",
             API_URL,
             headers={"Authorization": f"Bearer {self.api_key}"},
             json={
@@ -253,7 +280,30 @@ class Assistant:
                 "tool_choice": "auto",
                 "temperature": 0.2,
                 "max_completion_tokens": 1200,
+                "stream": True,
             },
         )
-        response.raise_for_status()
-        return response.json()["choices"][0]["message"]
+        with request as response:
+            if response.is_error:
+                response.read()
+                response.raise_for_status()
+            for line in response.iter_lines():
+                if not line.startswith("data:") or line.endswith("[DONE]"):
+                    continue
+                chunk = json.loads(line.removeprefix("data:"))
+                if "error" in chunk:
+                    raise ValueError(chunk["error"])
+                for choice in chunk["choices"]:
+                    delta = choice["delta"]
+                    for part in delta.get("tool_calls") or []:
+                        call = calls.setdefault(
+                            part["index"], {"id": "", "type": "function", "function": {"name": "", "arguments": ""}}
+                        )
+                        call["id"] = part.get("id") or call["id"]
+                        for key in ("name", "arguments"):
+                            call["function"][key] += part.get("function", {}).get(key) or ""
+                    content += delta.get("content") or ""
+                if not calls and (text := citations.preview(content)) != shown:
+                    shown = text
+                    yield shown
+        return {"content": content, "tool_calls": list(calls.values())}

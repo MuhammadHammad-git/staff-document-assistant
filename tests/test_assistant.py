@@ -24,13 +24,24 @@ def text(content):
     return {"role": "assistant", "content": content}
 
 
+def as_stream(message):
+    """The message in small pieces, the way the AI service streams it."""
+    deltas = [{"content": piece} for piece in re.findall(r"(?s).{1,3}", message["content"] or "")]
+    for i, call in enumerate(message.get("tool_calls", [])):
+        name, arguments = call["function"]["name"], call["function"]["arguments"]
+        deltas.append({"tool_calls": [{"index": i, "id": call["id"], "function": {"name": name, "arguments": ""}}]})
+        deltas += [{"tool_calls": [{"index": i, "function": {"arguments": a}}]} for a in re.findall(r"(?s).{1,9}", arguments)]
+    lines = [json.dumps({"choices": [{"delta": d}]}) for d in deltas] + ["[DONE]"]
+    return "".join(f"data: {line}\n\n" for line in lines)
+
+
 def scripted(*messages):
     """An assistant whose AI service returns these messages in order."""
     requests, queue = [], list(messages)
 
     def handler(request):
         requests.append(json.loads(request.content))
-        return httpx.Response(200, json={"choices": [{"message": queue.pop(0)}]})
+        return httpx.Response(200, text=as_stream(queue.pop(0)))
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
     return Assistant(INDEX, "test-key", "test-model", client), requests
@@ -49,6 +60,31 @@ def test_answer_without_evidence_is_replaced_by_a_ticket():
     reply = bot.reply("Can I bring my dog?", [])
     assert reply.answer == NOT_FOUND
     assert reply.ticket and not reply.sources
+
+
+def test_answer_streams_once_it_names_a_real_section():
+    bot, _ = scripted(text("[1] You get **22 days** [1][99]. Ask HR [1]."))
+    *parts, reply = bot.stream("How much annual leave do I get?", [])
+    assert len(parts) > 5 and parts[-1] == reply.answer == "You get 22 days [1]. Ask HR [1]."
+    assert all(b.startswith(a) for a, b in zip(parts, parts[1:]))
+    assert not any("*" in p or "99" in p for p in parts)
+
+
+@pytest.mark.parametrize("content", ["Yes, dogs are welcome.", "[99] Yes, dogs are welcome [99].", "[1] NO_ANSWER [1]"])
+def test_unsupported_text_is_never_streamed(content):
+    bot, _ = scripted(text(content))
+    (reply,) = bot.stream("Can I bring my dog?", [])
+    assert reply.answer == NOT_FOUND
+
+
+def test_connection_lost_while_streaming_falls_back_to_search():
+    def cut_off():
+        yield as_stream(text("[1] You get 22 days")).split("data: [DONE]")[0].encode()
+        raise httpx.ReadError("lost")
+
+    client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=cut_off())))
+    *parts, reply = Assistant(INDEX, "k", "m", client).stream("How much annual leave do I get?", [])
+    assert parts and reply.mode == "search" and "couldn't be reached" in reply.notice
 
 
 def test_model_can_search_again():
@@ -168,8 +204,13 @@ def test_api(tmp_path, monkeypatch):
     client = TestClient(app)
     assert client.get("/").status_code == 200
     assert client.post("/api/ask", json={"question": "  "}).status_code == 422
-    assert client.post("/api/ask", json={"question": "When is payday?"}).json()["sources"]
-    reply = client.post("/api/ask", json={"question": "Where can I park my bike?"}).json()
+
+    def ask(question):
+        lines = client.post("/api/ask", json={"question": question}).text.splitlines()
+        return json.loads(lines[-1])["reply"]
+
+    assert ask("When is payday?")["sources"]
+    reply = ask("Where can I park my bike?")
     card = reply["card"]
     assert card["type"] == "AdaptiveCard" and card["body"][2]["value"] == "Where can I park my bike?"
 

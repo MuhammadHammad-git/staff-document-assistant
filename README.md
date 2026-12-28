@@ -7,6 +7,7 @@ Harbourline Logistics and all its documents are fictional.
 ## What it does
 
 - **Answers with sources.** Each citation opens the section it came from.
+- **Streams answers safely.** Text appears as it's written, but only after the answer names a real document section.
 - **Offers quick follow-ups.** Buttons such as "Explain it more simply" stay on the question just asked.
 - **Declines when there's no evidence.** An AI answer that cites no retrieved section isn't shown. The person is offered a ticket instead.
 - **Uses Microsoft Adaptive Cards for tickets.** The person edits the card and sends it. A confirmation card then replaces it.

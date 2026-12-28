@@ -241,18 +241,79 @@ async function runCardAction(box, action) {
 
 /* Chat */
 
-function renderAnswer(box, reply) {
-  const byNumber = Object.fromEntries(reply.sources.map((s) => [s.number, s]));
-  const text = el("p");
-  for (const part of reply.answer.split(/(\[\d+\])/)) {
-    const source = /^\[\d+\]$/.test(part) && byNumber[part.slice(1, -1)];
-    text.append(source
-      ? el("button", { type: "button", className: "cite", title: source.heading, onclick: () => openSource(source.section_id) }, String(source.number))
-      : part);
+// Reads the answer as it is written. onText gets the text so far, and the finished reply is returned.
+async function streamAnswer(body, onText) {
+  const response = await fetch("/api/ask", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let waiting = "";
+  let reply;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const lines = (waiting + value).split("\n");
+    waiting = lines.pop();
+    for (const line of lines) {
+      const part = JSON.parse(line);
+      if (part.reply) reply = part.reply;
+      else onText(part.text);
+    }
   }
+  if (!reply) throw new Error("The answer was cut off");
+  return reply;
+}
+
+// The AI writes in quick bursts, so this evens them out. It speeds up when it falls behind.
+function typist(draw) {
+  let text = "";
+  let shown = 0;
+  let typing = null;
+  async function type() {
+    let last = performance.now();
+    while (shown < text.length) {
+      await new Promise((done) => setTimeout(done, 16));
+      const now = performance.now();
+      const left = text.length - shown;
+      const step = document.hidden || stillness.matches ? left : ((now - last) / 1000) * Math.max(160, left * 2.5);
+      shown = Math.min(text.length, shown + step);
+      last = now;
+      draw(text.slice(0, Math.floor(shown)).replace(/\[\d*$/, ""));
+    }
+    typing = null;
+  }
+  return {
+    write(next) {
+      if (!next.startsWith(text.slice(0, Math.floor(shown)))) shown = 0; // the answer was replaced
+      text = next;
+      typing ??= type();
+    },
+    async finish() { while (typing) await typing; },
+  };
+}
+
+function answerText(answer, sources = []) {
+  const byNumber = Object.fromEntries(sources.map((s) => [s.number, s]));
+  const text = el("p");
+  for (const part of answer.split(/(\[\d+\])/)) {
+    const number = /^\[(\d+)\]$/.exec(part)?.[1];
+    const source = byNumber[number];
+    if (source) {
+      text.append(el("button", { type: "button", className: "cite", title: source.heading, onclick: () => openSource(source.section_id) }, number));
+    } else {
+      text.append(number ? el("span", { className: "cite" }, number) : part);
+    }
+  }
+  return text;
+}
+
+function renderAnswer(box, reply) {
   const bubble = el("div", { className: "bubble" });
   if (reply.notice) bubble.append(el("p", { className: "notice" }, reply.notice));
-  bubble.append(text);
+  bubble.append(answerText(reply.answer, reply.sources));
   if (reply.sources.length) {
     bubble.append(el("div", { className: "sources" }, ...reply.sources.map((s) =>
       el("button", { type: "button", onclick: () => openSource(s.section_id) }, `${s.number}. ${s.document}: ${s.heading}`))));
@@ -287,8 +348,17 @@ async function ask(question, followUp = false) {
   const answer = el("div", { className: "answer thinking" }, meta, avatar(), box);
   $("log").append(el("div", { className: "question" }, el("span", { className: "meta" }, time()), el("p", {}, question)), answer);
   answer.scrollIntoView({ block: "end" });
+  const log = $("log");
+  const live = typist((text) => {
+    const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40; // don't pull back someone who scrolled up
+    box.replaceChildren(el("div", { className: "bubble" }, answerText(text)));
+    if (atEnd) log.scrollTop = log.scrollHeight;
+  });
+  box.setAttribute("aria-busy", "true"); // screen readers wait for the whole answer
   try {
-    const reply = await api("/api/ask", { question, history: history.slice(-6), topic: followUp ? topic : null });
+    const reply = await streamAnswer({ question, history: history.slice(-6), topic: followUp ? topic : null }, live.write);
+    live.write(reply.answer);
+    await live.finish();
     if (reply.mode === "ai") meta.append(el("span", { className: "label" }, "AI generated"));
     renderAnswer(box, reply);
     if (reply.sources.length) answer.classList.add("found");
@@ -296,8 +366,10 @@ async function ask(question, followUp = false) {
     $("follow-ups").hidden = !aiOn || !reply.sources.length || Boolean(reply.ticket);
     history.push({ role: "user", content: question }, { role: "assistant", content: reply.answer.slice(0, 4000) });
   } catch {
+    await live.finish(); // so late typing can't replace the message
     box.replaceChildren(el("div", { className: "bubble" }, el("p", { className: "error" }, "Skipper didn't respond. Check the server is running, then ask again.")));
   }
+  box.removeAttribute("aria-busy");
   answer.classList.remove("thinking");
   button.disabled = false;
   $("log").scrollTop = $("log").scrollHeight;
