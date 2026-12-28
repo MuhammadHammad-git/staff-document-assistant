@@ -86,7 +86,12 @@ def execute(title: str, verb: str, **options) -> dict:
         "title": title,
         "verb": verb,
         **options,
-        "fallback": {"type": "Action.Submit", "title": title, "data": {"verb": verb}, **options},
+        "fallback": {
+            "type": "Action.Submit",
+            "title": title,
+            **options,
+            "data": {"verb": verb, **options.get("data", {})},
+        },
     }
 
 
@@ -121,22 +126,9 @@ def ticket_form(draft: TicketDraft) -> dict:
     )
 
 
-def ticket_sent(ticket: dict) -> dict:
+def summary(ticket: dict) -> list[dict]:
     team, priority, sent = ticket["team"], ticket["priority"], ticket["created_at"]
-    return card(
-        f"Ticket {ticket['id']} sent to {team}: {ticket['subject']}",
-        columns(
-            column(image(team.lower(), f"{team} team", width="44px", height="44px"), width="auto"),
-            column(
-                text(ticket["subject"], weight="Bolder", style="heading"),
-                columns(
-                    column(text(f"Ticket {ticket['id']}", size="Small", isSubtle=True), width="auto"),
-                    column(icon("CheckmarkCircle", "Good", "xxSmall"), width="auto", verticalContentAlignment="Center"),
-                    column(text("Sent", size="Small", weight="Bolder", color="Good"), width="auto", spacing="Small"),
-                    spacing="Small",
-                ),
-            ),
-        ),
+    return [
         text(ticket["details"], isSubtle=True, maxLines=4),
         {
             "type": "Container",
@@ -151,4 +143,47 @@ def ticket_sent(ticket: dict) -> dict:
                 )
             ],
         },
+    ]
+
+
+def ticket_sent(ticket: dict) -> dict:
+    """The confirmation that replaces the form in the chat."""
+    team = ticket["team"]
+    return card(
+        f"Ticket {ticket['id']} sent to {team}: {ticket['subject']}",
+        columns(
+            column(image(team.lower(), f"{team} team", width="44px", height="44px"), width="auto"),
+            column(
+                text(ticket["subject"], weight="Bolder", style="heading"),
+                columns(
+                    column(text(f"Ticket {ticket['id']}", size="Small", isSubtle=True), width="auto"),
+                    column(icon("CheckmarkCircle", "Good", "xxSmall"), width="auto", verticalContentAlignment="Center"),
+                    column(text(f"Sent to {team}", size="Small", weight="Bolder", color="Good"), width="auto", spacing="Small"),
+                    spacing="Small",
+                ),
+            ),
+        ),
+        *summary(ticket),
+    )
+
+
+def ticket_details(ticket: dict) -> dict:
+    """What an employee sees when they open one of their tickets."""
+    return card(f"Ticket {ticket['id']}, {ticket['status']}", *summary(ticket))
+
+
+def ticket_support(ticket: dict) -> dict:
+    """What the support team sees: the same details, with actions to handle the ticket."""
+    actions = {
+        "Open": [("Start work", "In progress"), ("Resolve", "Resolved")],
+        "In progress": [("Resolve", "Resolved")],
+        "Resolved": [("Reopen", "Open")],
+    }[ticket["status"]]
+    buttons = [execute(title, "setStatus", data={"id": ticket["id"], "status": status}) for title, status in actions]
+    if ticket["status"] != "Resolved":
+        buttons[0] |= {"style": "positive"}
+    return card(
+        f"Ticket {ticket['id']}, {ticket['status']}",
+        *summary(ticket),
+        {"type": "ActionSet", "actions": buttons},
     )

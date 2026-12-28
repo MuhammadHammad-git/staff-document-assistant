@@ -47,6 +47,11 @@
       </div>
     </div>
   </div>
+  <div id="follow-ups" role="group" aria-label="Quick follow-ups" hidden>
+    <button type="button">Explain it more simply</button>
+    <button type="button">What are the conditions?</button>
+    <button type="button">What do I need to do?</button>
+  </div>
   <form id="ask">
     <label for="question" class="hidden">Message</label>
     <input id="question" maxlength="500" placeholder="Type a message" autocomplete="off" required>
@@ -54,13 +59,24 @@
   </form>
 </main>
 
+<div id="resize" role="separator" aria-orientation="vertical" aria-label="Resize side panel" tabindex="0" title="Drag to resize. Double-click to reset."></div>
+
 <aside aria-labelledby="pane-title">
   <div class="pane-head">
     <h2 id="pane-title">Documents</h2>
     <button type="button" id="close" aria-label="Close panel" title="Close"><svg><use href="#i-close"/></svg></button>
   </div>
-  <div id="documents"></div>
-  <div id="tickets"></div>
+  <div id="documents">
+    <p class="note">The company documents the assistant answers from.</p>
+  </div>
+  <div id="tickets">
+    <div class="switch" role="group" aria-label="Whose view">
+      <button type="button" data-side="mine" aria-pressed="true">My tickets</button>
+      <button type="button" data-side="support" aria-pressed="false">Support team</button>
+    </div>
+    <p id="side-note" class="note"></p>
+    <div id="ticket-list"></div>
+  </div>
 </aside>
 </body>
 </html>

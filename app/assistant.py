@@ -150,23 +150,24 @@ class Assistant:
         self.index, self.api_key, self.model = index, api_key, model
         self.client = client or httpx.Client(timeout=30)
 
-    def reply(self, question: str, history: list[dict]) -> Reply:
-        reply = self.answer(question, history)
+    def reply(self, question: str, history: list[dict], topic: str | None = None) -> Reply:
+        """topic is the earlier question that a quick follow-up like "Explain it more simply" is about."""
+        reply = self.answer(question, history, topic)
         # The model doesn't always notice that someone needs to act, so always offer a way to ask.
         if reply.sources and not reply.ticket:
-            reply.optional_ticket = simple_ticket(question)
+            reply.optional_ticket = simple_ticket(topic or question)
         return reply
 
-    def answer(self, question: str, history: list[dict]) -> Reply:
+    def answer(self, question: str, history: list[dict], topic: str | None) -> Reply:
         if re.fullmatch(r"(hi|hello|hey|thanks|thank you|good (morning|afternoon))[.! ]*", question, re.I):
             return Reply(
                 answer="Hello! Ask me about leave, expenses, IT, security or remote work.",
                 mode="ai" if self.api_key else "search",
             )
         if not self.api_key:
-            return self.search_reply(question)
+            return self.search_reply(topic or question)
         try:
-            return self.ai_reply(question, history)
+            return self.ai_reply(question, history, topic)
         except httpx.HTTPStatusError as error:
             status = error.response.status_code
             log.warning("AI service returned %s: %s", status, error.response.text[:300])
@@ -177,7 +178,7 @@ class Assistant:
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as error:
             log.warning("AI request failed: %r", error)
             notice = "The AI service couldn't be reached, so this is the best matching section."
-        reply = self.search_reply(question)
+        reply = self.search_reply(topic or question)
         # A declined question shows no section, so the notice must not promise one.
         reply.notice = notice if reply.sources else notice.split(", so")[0] + "."
         return reply
@@ -190,13 +191,14 @@ class Assistant:
         citations.add(results[:1])
         return Reply(answer=f"{results[0][0].text} [1]", sources=[citations.source(1)], mode="search")
 
-    def ai_reply(self, question: str, history: list[dict]) -> Reply:
+    def ai_reply(self, question: str, history: list[dict], topic: str | None) -> Reply:
         citations = Citations()
-        found = citations.add(self.index.search(question))
+        found = citations.add(self.index.search(topic or question))
+        about = f"\nThis is a follow-up to: {topic}" if topic else ""
         messages = [
             {"role": "system", "content": SYSTEM},
             *history,
-            {"role": "user", "content": f"Question: {question}\n\nSections found:\n{found}"},
+            {"role": "user", "content": f"Question: {question}{about}\n\nSections found:\n{found}"},
         ]
         ticket = None
         for _ in range(MAX_STEPS):
@@ -221,7 +223,7 @@ class Assistant:
             answer = f"{answer}\n\n{note}" if sources else note
             return Reply(answer=answer, sources=sources, ticket=ticket, mode="ai")
         if not sources:  # no evidence, so don't show the model's claim
-            return Reply(answer=NOT_FOUND, ticket=simple_ticket(question), mode="ai")
+            return Reply(answer=NOT_FOUND, ticket=simple_ticket(topic or question), mode="ai")
         return Reply(answer=answer, sources=sources, mode="ai")
 
     def run_tool(self, function: dict, citations: Citations) -> tuple[str, TicketDraft | None]:

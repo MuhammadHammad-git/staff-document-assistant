@@ -21,12 +21,12 @@
 [hidden] { display: none !important; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 body {
-  margin: 0; height: 100dvh; display: grid; grid-template-columns: 72px minmax(0, 1fr) 360px;
+  margin: 0; height: 100dvh; display: grid; grid-template-columns: 72px minmax(0, 1fr) 0 var(--pane, 360px);
   background: var(--canvas); color: var(--text);
   font: 14px/20px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
 }
 body[data-view=chat] { grid-template-columns: 72px minmax(0, 1fr); }
-body[data-view=chat] aside { display: none; }
+body[data-view=chat] aside, body[data-view=chat] #resize { display: none; }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 h1, h2, h3, p { margin: 0; }
@@ -55,8 +55,8 @@ h1 { font-size: 16px; line-height: 22px; font-weight: 600; }
 #welcome h2 { font-size: 20px; line-height: 28px; font-weight: 600; margin-top: 8px; }
 #welcome p { color: var(--text-3); max-width: 46ch; text-wrap: balance; }
 #examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
-#examples button { background: var(--surface); border: 1px solid var(--control); border-radius: 4px; padding: 6px 12px; }
-#examples button:hover { background: var(--hover); }
+#examples button, #follow-ups button { background: var(--surface); border: 1px solid var(--control); border-radius: 4px; padding: 6px 12px; }
+#examples button:hover, #follow-ups button:hover { background: var(--hover); }
 
 .question { display: grid; justify-items: end; gap: 4px; }
 .question p { max-width: 80%; background: var(--mine); padding: 8px 16px; border-radius: 6px; overflow-wrap: anywhere; }
@@ -76,6 +76,9 @@ h1 { font-size: 16px; line-height: 22px; font-weight: 600; }
 .offer { background: none; border: 0; padding: 0; color: var(--brand-text); }
 .offer:hover { text-decoration: underline; }
 .error { color: var(--danger); }
+
+#follow-ups { display: flex; gap: 8px; width: calc(100% - 40px); max-width: 760px; margin: 0 auto; padding: 4px 0 8px; overflow-x: auto; scrollbar-width: none; }
+#follow-ups button { flex: none; border-radius: 16px; padding: 5px 12px; font-size: 13px; line-height: 18px; }
 
 #ask { width: calc(100% - 40px); max-width: 760px; margin: 0 auto 20px; display: flex; align-items: center; background: var(--surface); border: 1px solid var(--control); border-bottom-color: var(--control-strong); border-radius: 4px; }
 #ask:focus-within { border-bottom: 2px solid var(--brand-text); margin-bottom: 19px; }
@@ -99,7 +102,29 @@ summary:hover { background: var(--hover); }
 details p { padding: 2px 8px 10px 24px; color: var(--text-2); }
 details.cited { background: var(--cited); }
 details.cited summary { font-weight: 600; }
-#tickets { display: grid; gap: 12px; }
+.note { font-size: 12px; line-height: 16px; color: var(--text-3); margin-bottom: 12px; }
+#resize { position: relative; z-index: 2; touch-action: none; }
+#resize::before { content: ""; position: absolute; inset: 0 -5px; cursor: col-resize; }
+#resize::after { content: ""; position: absolute; top: calc(50% - 20px); left: -2px; width: 4px; height: 40px; border-radius: 2px; background: var(--control); pointer-events: none; }
+#resize:hover::after, #resize:focus-visible::after, .resizing #resize::after { background: var(--brand-text); top: 0; height: 100%; border-radius: 0; }
+#resize:focus-visible { outline: 0; }
+.resizing { cursor: col-resize; user-select: none; }
+.switch { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; border-radius: 6px; background: var(--hover); margin-bottom: 10px; }
+.switch button { border: 0; border-radius: 4px; padding: 5px 8px; background: none; color: var(--text-2); }
+.switch button[aria-pressed=true] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow); }
+.ticket { border-bottom: 1px solid var(--line); border-radius: 0; }
+.ticket summary { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 4px; list-style: none; }
+.ticket summary::-webkit-details-marker { display: none; }
+.ticket summary img { width: 28px; height: 28px; border-radius: 4px; }
+.ticket .title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticket[open] .title { white-space: normal; font-weight: 600; }
+.ticket .sub { display: block; font-size: 12px; line-height: 16px; color: var(--text-3); }
+.status { font-size: 12px; line-height: 16px; font-weight: 600; padding: 2px 8px; border-radius: 10px; background: var(--tint); color: var(--brand-text); white-space: nowrap; }
+.status[data-status=Resolved] { background: none; color: var(--good); }
+.status[data-status="In progress"] { background: var(--brand); color: #fff; }
+.high { color: var(--danger); font-weight: 600; }
+.ticket .card { border: 0; box-shadow: none; background: none; max-width: none; }
+.ticket .card .ac-adaptiveCard { padding: 2px 4px 14px !important; }
 .empty { color: var(--text-3); }
 
 /* Adaptive Cards: the renderer lays them out, this gives its controls the Teams look. */
@@ -129,7 +154,8 @@ details.cited summary { font-weight: 600; }
   .rail button[aria-pressed=true]::before { display: none; }
   .badge { right: calc(50% - 24px); }
   .chat, aside { grid-row: 1; grid-column: 1; }
+  #resize { display: none; }
   aside { border: 0; }
   body:not([data-view=chat]) .chat { display: none; }
-  #log { padding: 16px 12px; } #ask { width: calc(100% - 24px); margin-bottom: 12px; }
+  #log { padding: 16px 12px; } #ask, #follow-ups { width: calc(100% - 24px); } #ask { margin-bottom: 12px; }
 }

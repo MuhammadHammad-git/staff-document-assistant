@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
 from .assistant import Assistant, Reply, TicketDraft
-from .cards import CARD_TYPE, ERROR_TYPE, MESSAGE_TYPE, ticket_form, ticket_sent
+from .cards import CARD_TYPE, ERROR_TYPE, MESSAGE_TYPE, ticket_details, ticket_form, ticket_sent, ticket_support
 from .retrieval import SearchIndex, load_sections
 from .tickets import TicketStore
 
@@ -36,6 +36,7 @@ class Turn(BaseModel):
 class Question(BaseModel):
     question: str = Field(min_length=1, max_length=500, pattern=r"\S")
     history: list[Turn] = Field(default=[], max_length=6)
+    topic: str | None = Field(default=None, max_length=500)
 
 
 class ReplyWithCard(Reply):
@@ -51,9 +52,14 @@ class CardInvoke(BaseModel):
     action: CardAction
 
 
+class StatusChange(BaseModel):
+    id: int
+    status: Literal["Open", "In progress", "Resolved"]
+
+
 @app.post("/api/ask")
 def ask(body: Question) -> ReplyWithCard:
-    reply = assistant.reply(body.question.strip(), [t.model_dump() for t in body.history])
+    reply = assistant.reply(body.question.strip(), [t.model_dump() for t in body.history], body.topic)
     draft = reply.ticket or reply.optional_ticket
     return ReplyWithCard(**reply.model_dump(), card=ticket_form(draft) if draft else None)
 
@@ -68,7 +74,7 @@ def info() -> dict:
 
 @app.get("/api/tickets")
 def list_tickets() -> list[dict]:
-    return [{**t, "card": ticket_sent(t)} for t in tickets.recent()]
+    return [{**t, "card": ticket_details(t), "support_card": ticket_support(t)} for t in tickets.recent()]
 
 
 @app.post("/api/card-action")
@@ -82,6 +88,14 @@ def card_action(body: CardInvoke) -> dict:
         except ValidationError:
             return error("BadRequest", "Some details are missing or too long. Check them and try again.")
         return {"statusCode": 200, "type": CARD_TYPE, "value": ticket_sent(tickets.create(draft))}
+    if body.action.verb == "setStatus":
+        try:
+            change = StatusChange(**body.action.data)
+        except ValidationError:
+            return error("BadRequest", "That status isn't supported.")
+        if not tickets.set_status(change.id, change.status):
+            return error("NotFound", "That ticket no longer exists.")
+        return {"statusCode": 200, "type": MESSAGE_TYPE, "value": f"Ticket {change.id}: {change.status}"}
     return error("BadRequest", "This action isn't supported.")
 
 

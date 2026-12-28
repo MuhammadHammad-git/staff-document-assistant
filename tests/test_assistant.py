@@ -1,5 +1,7 @@
 import json
 import re
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import httpx
@@ -87,6 +89,15 @@ def test_no_answer_hides_unrelated_sources():
     assert reply.answer == "I've drafted a ticket for HR. Check the details, then send it."
 
 
+def test_quick_follow_up_stays_on_topic():
+    bot, requests = scripted(text("In short: up to $240 a night in London [1]."))
+    topic = "How much can I spend on a hotel in London?"
+    reply = bot.reply("Explain it more simply", [], topic)
+    assert [s.heading for s in reply.sources] == ["Hotels and flights"]
+    assert topic in requests[0]["messages"][-1]["content"]
+    assert reply.optional_ticket.subject == topic
+
+
 def test_invalid_tool_arguments_do_not_crash():
     bot, requests = scripted(tool("draft_ticket", subject="x", team="Nobody"), text("Sorry."))
     assert bot.reply("Help me", []).ticket
@@ -139,6 +150,14 @@ def test_tickets_are_saved(tmp_path):
     assert TicketStore(tmp_path / "t.db").recent()[0]["subject"] == "Broken chair"
 
 
+def test_older_databases_get_a_status(tmp_path):
+    path = tmp_path / "old.db"
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE tickets (id INTEGER PRIMARY KEY, subject, details, team, priority, created_at)")
+        db.execute("INSERT INTO tickets VALUES (1, 'Broken chair', 'Replace it', 'Facilities', 'Low', '')")
+    assert TicketStore(path).recent()[0]["status"] == "Open"
+
+
 def test_api(tmp_path, monkeypatch):
     monkeypatch.setenv("TICKETS_DB", str(tmp_path / "api.db"))
     monkeypatch.setenv("GROQ_API_KEY", "")
@@ -163,4 +182,8 @@ def test_api(tmp_path, monkeypatch):
     sent = act("sendTicket", reply["ticket"])
     assert sent["type"] == "application/vnd.microsoft.card.adaptive"
     assert sent["value"]["speak"] == "Ticket 1 sent to Facilities: Where can I park my bike?"
-    assert len(client.get("/api/tickets").json()) == 1
+    assert client.get("/api/tickets").json()[0]["status"] == "Open"
+    assert act("setStatus", {"id": 1, "status": "Resolved"})["statusCode"] == 200
+    assert client.get("/api/tickets").json()[0]["status"] == "Resolved"
+    assert act("setStatus", {"id": 1, "status": "Deleted"})["statusCode"] == 400
+    assert act("setStatus", {"id": 99, "status": "Open"})["statusCode"] == 400

@@ -16,8 +16,11 @@ class TicketStore:
                 """CREATE TABLE IF NOT EXISTS tickets (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, subject TEXT NOT NULL,
                     details TEXT NOT NULL, team TEXT NOT NULL, priority TEXT NOT NULL,
-                    created_at TEXT NOT NULL)"""
+                    created_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'Open')"""
             )
+            # Databases made before tickets had a status.
+            if "status" not in [c["name"] for c in db.execute("PRAGMA table_info(tickets)")]:
+                db.execute("ALTER TABLE tickets ADD COLUMN status TEXT NOT NULL DEFAULT 'Open'")
 
     def connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path)
@@ -31,7 +34,11 @@ class TicketStore:
                 "INSERT INTO tickets (subject, details, team, priority, created_at) VALUES (?,?,?,?,?)",
                 (draft.subject, draft.details, draft.team, draft.priority, created),
             ).lastrowid
-        return {"id": ticket_id, **draft.model_dump(), "created_at": created}
+        return {"id": ticket_id, **draft.model_dump(), "created_at": created, "status": "Open"}
+
+    def set_status(self, ticket_id: int, status: str) -> bool:
+        with closing(self.connect()) as db, db:
+            return db.execute("UPDATE tickets SET status = ? WHERE id = ?", (status, ticket_id)).rowcount == 1
 
     def recent(self) -> list[dict]:
         with closing(self.connect()) as db:

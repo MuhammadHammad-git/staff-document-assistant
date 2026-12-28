@@ -129,7 +129,7 @@ async function runCardAction(box, action) {
   const buttons = box.querySelectorAll("button");
   buttons.forEach((b) => { b.disabled = true; });
   box.querySelector(".card-message")?.remove();
-  let message = "The ticket wasn't sent. Try again.";
+  let message = "That didn't work. Try again.";
   try {
     const result = await api("/api/card-action", { action: { type: "Action.Execute", verb: action.verb, data: action.data ?? {} } });
     if (result.statusCode === 200) {
@@ -175,10 +175,16 @@ function renderAnswer(box, reply) {
   }
 }
 
-async function ask(question) {
+// The last question the person asked themselves, which quick follow-ups refer to.
+let topic = null;
+let aiOn = false;
+
+async function ask(question, followUp = false) {
   const button = document.querySelector("#ask button");
   if (button.disabled) return;
   button.disabled = true;
+  $("follow-ups").hidden = true;
+  if (!followUp) topic = question;
   $("welcome")?.remove();
   const meta = el("span", { className: "meta" }, `${BOT}  ${time()}`);
   const box = el("div", { className: "reply" }, el("div", { className: "bubble" }, el("p", { className: "meta" }, "Checking the documents…")));
@@ -186,9 +192,11 @@ async function ask(question) {
   $("log").append(el("div", { className: "question" }, el("span", { className: "meta" }, time()), el("p", {}, question)), answer);
   answer.scrollIntoView({ block: "end" });
   try {
-    const reply = await api("/api/ask", { question, history: history.slice(-6) });
+    const reply = await api("/api/ask", { question, history: history.slice(-6), topic: followUp ? topic : null });
     if (reply.mode === "ai") meta.append(el("span", { className: "label" }, "AI generated"));
     renderAnswer(box, reply);
+    // Follow-ups only make sense after a real answer, and only the AI can handle them.
+    $("follow-ups").hidden = !aiOn || !reply.sources.length || Boolean(reply.ticket);
     history.push({ role: "user", content: question }, { role: "assistant", content: reply.answer.slice(0, 4000) });
   } catch {
     box.replaceChildren(el("div", { className: "bubble" }, el("p", { className: "error" }, "The assistant didn't respond. Check the server is running, then ask again.")));
@@ -197,19 +205,97 @@ async function ask(question) {
   $("log").scrollTop = $("log").scrollHeight;
 }
 
-async function loadTickets() {
-  const tickets = await api("/api/tickets");
-  $("count").textContent = tickets.length;
-  $("count").hidden = !tickets.length;
-  $("tickets").replaceChildren(...(tickets.length
-    ? tickets.map((t) => renderCard(t.card))
-    : [el("p", { className: "empty" }, "No tickets yet. Tickets you send appear here.")]));
+/* Tickets: the same tickets from the employee's side and the support team's side */
+
+const NOTES = {
+  mine: "What an employee sees: tickets they sent, and how each one is going.",
+  support: "What the support team sees: tickets to work on. In a real setup, employees wouldn't see this view.",
+};
+let side = "mine";
+let tickets = [];
+
+function ticketRow(ticket, open) {
+  const support = side === "support";
+  const sub = el("span", { className: "sub" }, `Ticket ${ticket.id}, ${ticket.team}`);
+  if (support && ticket.priority === "High") sub.append(", ", el("span", { className: "high" }, "High priority"));
+  const status = el("span", { className: "status" }, ticket.status);
+  status.dataset.status = ticket.status;
+  const row = el("details", { className: "ticket", open },
+    el("summary", {},
+      el("img", { src: `/static/cards/${ticket.team.toLowerCase()}.svg`, alt: "" }),
+      el("span", {}, el("span", { className: "title", title: ticket.subject }, ticket.subject), sub),
+      status),
+    renderCard(support ? ticket.support_card : ticket.card));
+  row.dataset.id = ticket.id;
+  return row;
 }
+
+function renderTickets() {
+  const open = new Set([...document.querySelectorAll(".ticket[open]")].map((r) => r.dataset.id));
+  for (const button of document.querySelectorAll("[data-side]")) {
+    button.setAttribute("aria-pressed", button.dataset.side === side);
+  }
+  $("side-note").textContent = NOTES[side];
+  // The team sees unfinished work first, then high priority. Employees see their newest first.
+  const urgency = (t) => (t.status === "Resolved" ? 10 : 0) + ["High", "Normal", "Low"].indexOf(t.priority);
+  const list = side === "support" ? [...tickets].sort((a, b) => urgency(a) - urgency(b)) : tickets;
+  $("ticket-list").replaceChildren(...(list.length
+    ? list.map((t) => ticketRow(t, open.has(String(t.id))))
+    : [el("p", { className: "empty" }, side === "support" ? "No tickets to work on." : "No tickets yet. Tickets you send appear here.")]));
+}
+
+async function loadTickets() {
+  tickets = await api("/api/tickets");
+  const unresolved = tickets.filter((t) => t.status !== "Resolved").length;
+  $("count").textContent = unresolved;
+  $("count").hidden = !unresolved;
+  renderTickets();
+}
+
+/* Side panel width */
+
+const DEFAULT_WIDTH = 360;
+const widthLimit = () => Math.max(280, Math.min(720, innerWidth - 72 - 400));
+
+function setPaneWidth(width) {
+  const value = Math.round(Math.min(widthLimit(), Math.max(280, width)));
+  document.body.style.setProperty("--pane", `${value}px`);
+  $("resize").setAttribute("aria-valuenow", value);
+  $("resize").setAttribute("aria-valuemin", 280);
+  $("resize").setAttribute("aria-valuemax", widthLimit());
+  return value;
+}
+
+const saveWidth = (width) => localStorage.setItem("pane-width", setPaneWidth(width));
+const paneWidth = () => document.querySelector("aside").offsetWidth;
+
+$("resize").addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  $("resize").setPointerCapture(event.pointerId);
+  document.body.classList.add("resizing");
+});
+$("resize").addEventListener("pointermove", (event) => {
+  if (document.body.classList.contains("resizing")) setPaneWidth(innerWidth - event.clientX);
+});
+$("resize").addEventListener("lostpointercapture", () => {
+  document.body.classList.remove("resizing");
+  saveWidth(paneWidth());
+});
+$("resize").addEventListener("dblclick", () => saveWidth(DEFAULT_WIDTH));
+$("resize").addEventListener("keydown", (event) => {
+  const step = { ArrowLeft: 24, ArrowRight: -24 }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  saveWidth(paneWidth() + step);
+});
+addEventListener("resize", () => setPaneWidth(Number(localStorage.getItem("pane-width")) || DEFAULT_WIDTH));
 
 async function start() {
   setTheme(matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   showView("chat");
+  setPaneWidth(Number(localStorage.getItem("pane-width")) || DEFAULT_WIDTH);
   const info = await api("/api/info");
+  aiOn = info.ai;
   $("mode").textContent = info.ai ? "Answers from company documents" : "Search only, no AI key";
   for (const [name, sections] of Object.entries(info.documents)) {
     $("documents").append(el("h3", {}, name), ...sections.map((s) =>
@@ -226,10 +312,17 @@ $("ask").addEventListener("submit", (event) => {
   ask(question);
 });
 $("examples").addEventListener("click", (event) => event.target.matches("button") && ask(event.target.textContent));
+$("follow-ups").addEventListener("click", (event) => event.target.matches("button") && ask(event.target.textContent, true));
 document.querySelector(".rail").addEventListener("click", (event) => {
   const button = event.target.closest("[data-view]");
   // Clicking the open panel's button again closes it.
   if (button) showView(button.dataset.view === document.body.dataset.view ? "chat" : button.dataset.view);
+});
+document.querySelector(".switch").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-side]");
+  if (!button) return;
+  side = button.dataset.side;
+  renderTickets();
 });
 $("close").addEventListener("click", () => showView("chat"));
 $("theme").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
