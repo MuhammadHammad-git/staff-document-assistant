@@ -34,7 +34,7 @@ To turn on AI answers, copy `.env.example` to `.env`, add a [Groq API key](https
 1. Documents are split into sections and ranked with BM25 keyword search.
 2. The model gets the best sections and two tools: `search_documents` and `draft_ticket`. It can search again if the first results don't help.
 3. The server removes citations to sections that were never retrieved.
-4. The server builds each ticket as [Adaptive Card](https://adaptivecards.io) JSON (schema 1.5). The layouts follow samples from Microsoft's [card designer](https://adaptivecards.microsoft.com/designer). The page draws them with Microsoft's open-source renderer, plus a small extension in `static/app.js` for the newer `Icon` element, rounded corners and button icons.
+4. The server builds each ticket as [Adaptive Card](https://adaptivecards.io) JSON (schema 1.5). The layouts follow samples from Microsoft's [card designer](https://adaptivecards.microsoft.com/designer). The page draws them with Microsoft's open-source renderer, plus a small extension in `static/js/cards.js` for the newer `Icon` element, rounded corners and button icons.
 5. Card buttons use `Action.Execute`. The server replies in the same format a Teams bot uses, with either a new card or a message.
 6. Tickets are saved to a local SQLite file.
 
@@ -59,6 +59,7 @@ The questions and the synonym list were written together, so expect lower scores
 
 ```powershell
 .venv\Scripts\python -m evals.run
+.venv\Scripts\python -m pip install -r requirements-dev.txt
 .venv\Scripts\python -m pytest
 ```
 

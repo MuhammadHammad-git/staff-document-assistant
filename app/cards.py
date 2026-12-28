@@ -6,12 +6,11 @@ designer: https://adaptivecards.microsoft.com/designer
 
 import os
 
-from .assistant import TicketDraft
+from .models import PRIORITIES, TEAMS, TicketDraft
 
 CARD_TYPE = "application/vnd.microsoft.card.adaptive"
 MESSAGE_TYPE = "application/vnd.microsoft.activity.message"
 ERROR_TYPE = "application/vnd.microsoft.error"
-
 
 # Teams needs a public https address with PNG versions of these images.
 IMAGES = os.getenv("CARD_IMAGES_URL", "/static/cards")
@@ -69,7 +68,7 @@ def text_input(name: str, label: str, value: str, limit: int, **options) -> dict
     }
 
 
-def choice(name: str, label: str, value: str, options: list[str]) -> dict:
+def choice(name: str, label: str, value: str, options: tuple[str, ...]) -> dict:
     return {
         "type": "Input.ChoiceSet",
         "id": name,
@@ -111,8 +110,8 @@ def ticket_form(draft: TicketDraft) -> dict:
         text_input("subject", "Subject", draft.subject, 120),
         text_input("details", "Details", draft.details, 2000, isMultiline=True),
         columns(
-            column(choice("team", "Team", draft.team, list(TEAM_ICONS))),
-            column(choice("priority", "Priority", draft.priority, list(PRIORITY_COLORS))),
+            column(choice("team", "Team", draft.team, TEAMS)),
+            column(choice("priority", "Priority", draft.priority, PRIORITIES)),
         ),
         {
             "type": "ActionSet",

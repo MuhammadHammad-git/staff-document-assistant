@@ -12,8 +12,10 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
-from .assistant import Assistant, Reply, TicketDraft
+from .assistant import Assistant
 from .cards import CARD_TYPE, ERROR_TYPE, MESSAGE_TYPE, ticket_details, ticket_form, ticket_sent, ticket_support
+from .chat_model import ChatModel
+from .models import Reply, Status, TicketDraft
 from .retrieval import SearchIndex, load_sections
 from .tickets import TicketStore
 
@@ -21,11 +23,9 @@ ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
 sections = load_sections(ROOT / "documents")
-assistant = Assistant(
-    SearchIndex(sections),
-    api_key=os.getenv("GROQ_API_KEY", "").strip(),
-    model=os.getenv("GROQ_MODEL", "").strip() or "openai/gpt-oss-120b",
-)
+api_key = os.getenv("GROQ_API_KEY", "").strip()
+model = os.getenv("GROQ_MODEL", "").strip() or "openai/gpt-oss-120b"
+assistant = Assistant(SearchIndex(sections), ChatModel(api_key, model) if api_key else None)
 tickets = TicketStore(Path(os.getenv("TICKETS_DB") or ROOT / "tickets.db"))
 app = FastAPI(title="Skipper")
 
@@ -56,7 +56,7 @@ class CardInvoke(BaseModel):
 
 class StatusChange(BaseModel):
     id: int
-    status: Literal["Open", "In progress", "Resolved"]
+    status: Status
 
 
 @app.post("/api/ask")
@@ -80,7 +80,7 @@ def info() -> dict:
     documents: dict[str, list[dict]] = {}
     for s in sections:
         documents.setdefault(s.document, []).append({"id": s.id, "heading": s.heading, "text": s.text})
-    return {"ai": bool(assistant.api_key), "documents": documents}
+    return {"ai": bool(assistant.chat), "documents": documents}
 
 
 @app.get("/api/tickets")
@@ -91,23 +91,37 @@ def list_tickets() -> list[dict]:
 @app.post("/api/card-action")
 def card_action(body: CardInvoke) -> dict:
     """Uses the same request and response shape as a Teams adaptiveCard/action invoke."""
-    if body.action.verb == "discardTicket":
-        return {"statusCode": 200, "type": MESSAGE_TYPE, "value": "Ticket discarded. Nothing was sent."}
-    if body.action.verb == "sendTicket":
-        try:
-            draft = TicketDraft(**body.action.data)
-        except ValidationError:
-            return error("BadRequest", "Some details are missing or too long. Check them and try again.")
-        return {"statusCode": 200, "type": CARD_TYPE, "value": ticket_sent(tickets.create(draft))}
-    if body.action.verb == "setStatus":
-        try:
-            change = StatusChange(**body.action.data)
-        except ValidationError:
-            return error("BadRequest", "That status isn't supported.")
-        if not tickets.set_status(change.id, change.status):
-            return error("NotFound", "That ticket no longer exists.")
-        return {"statusCode": 200, "type": MESSAGE_TYPE, "value": f"Ticket {change.id}: {change.status}"}
-    return error("BadRequest", "This action isn't supported.")
+    handle = CARD_ACTIONS.get(body.action.verb)
+    return handle(body.action.data) if handle else error("BadRequest", "This action isn't supported.")
+
+
+def send_ticket(data: dict) -> dict:
+    try:
+        draft = TicketDraft(**data)
+    except ValidationError:
+        return error("BadRequest", "Some details are missing or too long. Check them and try again.")
+    return success(CARD_TYPE, ticket_sent(tickets.create(draft)))
+
+
+def discard_ticket(data: dict) -> dict:
+    return success(MESSAGE_TYPE, "Ticket discarded. Nothing was sent.")
+
+
+def set_status(data: dict) -> dict:
+    try:
+        change = StatusChange(**data)
+    except ValidationError:
+        return error("BadRequest", "That status isn't supported.")
+    if not tickets.set_status(change.id, change.status):
+        return error("NotFound", "That ticket no longer exists.")
+    return success(MESSAGE_TYPE, f"Ticket {change.id}: {change.status}")
+
+
+CARD_ACTIONS = {"sendTicket": send_ticket, "discardTicket": discard_ticket, "setStatus": set_status}
+
+
+def success(kind: str, value: dict | str) -> dict:
+    return {"statusCode": 200, "type": kind, "value": value}
 
 
 def error(code: str, message: str) -> dict:

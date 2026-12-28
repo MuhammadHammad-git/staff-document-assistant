@@ -17,6 +17,8 @@
   --good: #9fd89f; --danger: #eeacb2;
   --shadow: 0 0 2px rgb(0 0 0 / .24), 0 2px 4px rgb(0 0 0 / .28);
 }
+
+/* Page */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -33,6 +35,7 @@ h1, h2, h3, p { margin: 0; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
 svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 
+/* Side bar */
 .rail { background: var(--rail); display: flex; flex-direction: column; padding: 8px 4px; gap: 4px; }
 .rail button { position: relative; display: grid; justify-items: center; gap: 2px; padding: 8px 0 6px; border: 0; border-radius: 4px; background: none; color: var(--text-3); font-size: 10px; line-height: 14px; }
 .rail button:hover { color: var(--brand-text); }
@@ -41,24 +44,27 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .rail #theme { margin-top: auto; }
 .badge { position: absolute; top: 3px; right: 10px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--brand); color: #fff; font-size: 10px; line-height: 16px; font-weight: 600; }
 
+/* Chat */
 .chat { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 header { display: flex; align-items: center; gap: 12px; padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--surface); }
 h1 { font-size: 16px; line-height: 22px; font-weight: 600; }
 #mode { font-size: 12px; line-height: 16px; color: var(--text-3); }
+
+/* Skipper */
 .avatar, .logo { flex: none; width: 36px; height: 36px; }
+.avatar { position: relative; transform-origin: 50% 92%; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
 .avatar.large { width: 112px; height: 112px; }
-/* Skipper wobbles while looking, bounces when it finds the answer, and jiggles when petted. */
-.avatar { transform-origin: 50% 92%; }
+/* It wobbles while looking, bounces when it finds the answer, and jiggles when petted. */
 .avatar svg { display: block; stroke: none; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 92%; }
 .thinking > .avatar { animation: wobble .9s ease-in-out infinite; }
 .found > .avatar { animation: bounce .7s ease-out; }
 .avatar.large:hover svg { animation: wobble .5s ease-in-out; }
-.avatar { position: relative; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
 .drop { position: absolute; left: 50%; top: 80%; border-radius: 50%; background: linear-gradient(#7ff0dc, #3cc8cf); pointer-events: none; }
 @keyframes wobble { 0%, 100% { transform: scale(1); } 25% { transform: scale(1.12, .86) skewX(-5deg); } 60% { transform: scale(.92, 1.1) skewX(5deg); } }
 @keyframes bounce { 15% { transform: scale(1.2, .75); } 45% { transform: translateY(-10px) scale(.9, 1.12); } 70% { transform: scale(1.12, .86); } 85% { transform: scale(.97, 1.04); } }
 @media (prefers-reduced-motion: reduce) { .thinking > .avatar, .found > .avatar, .avatar.large:hover svg { animation: none; } }
 
+/* Messages */
 #log { flex: 1; overflow-y: auto; scrollbar-gutter: stable; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
 #log > * { width: 100%; max-width: 760px; margin-inline: auto; }
 #welcome { margin-block: auto; display: grid; justify-items: center; text-align: center; gap: 8px; }
@@ -87,6 +93,7 @@ h1 { font-size: 16px; line-height: 22px; font-weight: 600; }
 .offer:hover { text-decoration: underline; }
 .error { color: var(--danger); }
 
+/* Asking a question */
 #follow-ups { display: flex; gap: 8px; width: calc(100% - 40px); max-width: 760px; margin: 0 auto; padding: 4px 0 8px; overflow-x: auto; scrollbar-width: none; }
 #follow-ups button { flex: none; border-radius: 16px; padding: 5px 12px; font-size: 13px; line-height: 18px; }
 
@@ -97,13 +104,23 @@ h1 { font-size: 16px; line-height: 22px; font-weight: 600; }
 #ask button { display: grid; padding: 6px 10px; border: 0; background: none; color: var(--brand-text); }
 #ask button:disabled { color: var(--control); cursor: default; }
 
+/* Side panel */
 aside { background: var(--surface); border-left: 1px solid var(--line); overflow-y: auto; min-height: 0; padding: 0 16px 24px; }
 .pane-head { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; background: var(--surface); margin: 0 -16px; padding: 12px 12px 12px 16px; }
 .pane-head h2 { font-size: 16px; line-height: 22px; font-weight: 600; }
 #close { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--text-3); }
 #close:hover { background: var(--hover); color: var(--text); }
 #close svg { width: 18px; height: 18px; }
+.note { font-size: 12px; line-height: 16px; color: var(--text-3); margin-bottom: 12px; }
+#resize { position: relative; z-index: 2; touch-action: none; }
+#resize::before { content: ""; position: absolute; inset: 0 -5px; cursor: col-resize; }
+#resize::after { content: ""; position: absolute; top: calc(50% - 20px); left: -2px; width: 4px; height: 40px; border-radius: 2px; background: var(--control); pointer-events: none; }
+#resize:hover::after, #resize:focus-visible::after, .resizing #resize::after { background: var(--brand-text); top: 0; height: 100%; border-radius: 0; }
+#resize:focus-visible { outline: 0; }
+.resizing { cursor: col-resize; user-select: none; }
 body[data-view=documents] #tickets, body[data-view=tickets] #documents { display: none; }
+
+/* Documents */
 #documents h3 { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-3); margin: 16px 0 4px; }
 #documents h3:first-child { margin-top: 0; }
 details { border-radius: 4px; }
@@ -112,13 +129,8 @@ summary:hover { background: var(--hover); }
 details p { padding: 2px 8px 10px 24px; color: var(--text-2); }
 details.cited { background: var(--cited); }
 details.cited summary { font-weight: 600; }
-.note { font-size: 12px; line-height: 16px; color: var(--text-3); margin-bottom: 12px; }
-#resize { position: relative; z-index: 2; touch-action: none; }
-#resize::before { content: ""; position: absolute; inset: 0 -5px; cursor: col-resize; }
-#resize::after { content: ""; position: absolute; top: calc(50% - 20px); left: -2px; width: 4px; height: 40px; border-radius: 2px; background: var(--control); pointer-events: none; }
-#resize:hover::after, #resize:focus-visible::after, .resizing #resize::after { background: var(--brand-text); top: 0; height: 100%; border-radius: 0; }
-#resize:focus-visible { outline: 0; }
-.resizing { cursor: col-resize; user-select: none; }
+
+/* Tickets */
 .switch { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px; border-radius: 6px; background: var(--hover); margin-bottom: 10px; }
 .switch button { border: 0; border-radius: 4px; padding: 5px 8px; background: none; color: var(--text-2); }
 .switch button[aria-pressed=true] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow); }
@@ -156,6 +168,7 @@ details.cited summary { font-weight: 600; }
 .card .ac-container.card-rounded { border: 1px solid var(--tint-line); border-radius: 8px; padding: 12px 8px !important; }
 .card-message { font-size: 12px; line-height: 16px; padding: 0 16px 12px; }
 
+/* Phones and narrow windows */
 @media (max-width: 900px) {
   body, body[data-view=chat] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .rail { grid-row: 2; flex-direction: row; border-top: 1px solid var(--line); padding: 2px 4px; }

@@ -7,8 +7,10 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app.assistant import NOT_FOUND, Assistant, TicketDraft
-from app.cards import ticket_form, ticket_sent
+from app.assistant import NOT_FOUND, TEAM_WORDS, Assistant
+from app.cards import PRIORITY_COLORS, TEAM_ICONS, ticket_form, ticket_sent
+from app.chat_model import ChatModel
+from app.models import PRIORITIES, TEAMS, TicketDraft
 from app.retrieval import SearchIndex, load_sections
 from app.tickets import TicketStore
 
@@ -43,8 +45,12 @@ def scripted(*messages):
         requests.append(json.loads(request.content))
         return httpx.Response(200, text=as_stream(queue.pop(0)))
 
+    return assistant_with(handler), requests
+
+
+def assistant_with(handler):
     client = httpx.Client(transport=httpx.MockTransport(handler))
-    return Assistant(INDEX, "test-key", "test-model", client), requests
+    return Assistant(INDEX, ChatModel("test-key", "test-model", client))
 
 
 def test_answer_keeps_real_citations_and_drops_invented_ones():
@@ -82,8 +88,8 @@ def test_connection_lost_while_streaming_falls_back_to_search():
         yield as_stream(text("[1] You get 22 days")).split("data: [DONE]")[0].encode()
         raise httpx.ReadError("lost")
 
-    client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=cut_off())))
-    *parts, reply = Assistant(INDEX, "k", "m", client).stream("How much annual leave do I get?", [])
+    bot = assistant_with(lambda r: httpx.Response(200, content=cut_off()))
+    *parts, reply = bot.stream("How much annual leave do I get?", [])
     assert parts and reply.mode == "search" and "couldn't be reached" in reply.notice
 
 
@@ -148,8 +154,7 @@ def test_tool_loop_stops():
 
 @pytest.mark.parametrize("status,words", [(401, "key was rejected"), (429, "limit"), (500, "problem")])
 def test_service_errors_fall_back_to_search(status, words):
-    client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(status)))
-    reply = Assistant(INDEX, "k", "m", client).reply("How much annual leave do I get?", [])
+    reply = assistant_with(lambda r: httpx.Response(status)).reply("How much annual leave do I get?", [])
     assert reply.mode == "search" and words in reply.notice
     assert "22 days" in reply.answer
 
@@ -158,13 +163,17 @@ def test_no_connection_falls_back_to_search():
     def fail(request):
         raise httpx.ConnectError("offline")
 
-    client = httpx.Client(transport=httpx.MockTransport(fail))
-    assert "22 days" in Assistant(INDEX, "k", "m", client).reply("Annual leave?", []).answer
+    assert "22 days" in assistant_with(fail).reply("Annual leave?", []).answer
+
+
+def test_every_team_and_priority_is_set_up():
+    assert set(TEAM_ICONS) == set(TEAMS) and set(TEAM_WORDS) < set(TEAMS)  # Facilities gets the rest
+    assert set(PRIORITY_COLORS) == set(PRIORITIES)
 
 
 def test_every_image_and_icon_on_the_cards_exists():
     static = Path(__file__).parent.parent / "static"
-    for team in ["HR", "IT", "Finance", "Security", "Facilities"]:
+    for team in TEAMS:
         draft = TicketDraft(subject="Broken chair", details="Replace it", team=team, priority="High")
         ticket = {"id": 1, **draft.model_dump(), "created_at": "2026-12-28T10:00:00Z"}
         cards = json.dumps([ticket_form(draft), ticket_sent(ticket)])
@@ -175,7 +184,7 @@ def test_every_image_and_icon_on_the_cards_exists():
 
 
 def test_works_without_a_key():
-    bot = Assistant(INDEX, "", "m")
+    bot = Assistant(INDEX)
     assert "14 characters" in bot.reply("I forgot my password", []).answer
     assert bot.reply("Can I bring my dog to the office?", []).ticket
 
